@@ -3,7 +3,6 @@
 Sistema integral de facturación e inventario diseñado con una arquitectura distribuida. Este repositorio (Monorepo) contiene el ecosistema completo del proyecto, dividiendo la lógica de negocio, el panel administrativo web y la aplicación móvil en sus respectivos módulos.
 
 ## Arquitectura del Sistema
-*<img width="610" height="908" alt="ERDLogicDiagram" src="https://github.com/user-attachments/assets/0802cdd0-88e3-4f26-ba60-491c6eb68ada" />*
 ![Diagrama de Arquitectura](./Arquitectura/ERDLogicDiagram.jpg)
 
 ## Estructura del Repositorio
