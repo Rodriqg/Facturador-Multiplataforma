@@ -1,0 +1,17 @@
+<h2 mat-dialog-title>Registrar pago</h2>
+<mat-dialog-content>
+  <p>Monto: S/ {{ data.cuota.monto }}</p>
+  <mat-form-field class="w-full">
+    <mat-label>Método de pago</mat-label>
+    <mat-select [(ngModel)]="metodoPago">
+      <mat-option value="EFECTIVO">Efectivo</mat-option>
+      <mat-option value="TARJETA">Tarjeta</mat-option>
+      <mat-option value="DEPOSITO">Depósito</mat-option>
+      <mat-option value="BILLETERA_ELECTRONICA">Billetera Electrónica</mat-option>
+    </mat-select>
+  </mat-form-field>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button (click)="cerrar()">Cancelar</button>
+  <button matButton="filled" [disabled]="!metodoPago" (click)="confirmar()">Registrar</button>
+</mat-dialog-actions>

@@ -1,0 +1,49 @@
+<mat-sidenav-container 
+    class="h-screen flex-col xl:flex-row">
+
+    <mat-sidenav 
+        #sidenav
+        class="!bg-gray-100"
+        [mode]="(isHandset$ | async) ? 'over' : 'side'"
+        [opened]="!(isHandset$ | async)">
+        <div class="p-4">
+            <h2 class="text-xl font-bold">
+                Sistema Vidriería
+            </h2>
+        
+            <div class="flex flex-col gap-2 mt-4">   
+                <button mat-button>
+                    <mat-icon>person</mat-icon>
+                    Clientes
+                </button>
+            
+                <button 
+                    mat-button
+                    routerLink="/facturacion"
+                    (click)="sidenav.toggle()">
+                    <mat-icon>receipt</mat-icon>
+                    Comprobantes
+                </button>
+            
+                <button mat-button>
+                    <mat-icon>inventory</mat-icon>
+                    Productos
+                </button>
+            </div>
+        </div>
+    </mat-sidenav>
+
+
+    <mat-sidenav-content class="">
+
+        <button 
+            mat-icon-button
+            (click)="sidenav.toggle()">
+            <mat-icon>menu</mat-icon>
+        </button>
+
+        <router-outlet></router-outlet>
+
+    </mat-sidenav-content>
+
+</mat-sidenav-container>

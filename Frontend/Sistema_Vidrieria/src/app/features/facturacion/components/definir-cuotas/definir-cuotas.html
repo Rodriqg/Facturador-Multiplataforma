@@ -1,0 +1,99 @@
+<!-- definir-cuotas.html -->
+<h2 mat-dialog-title align="center">Definir Cuotas</h2>
+
+<mat-dialog-content class="flex flex-col gap-4">
+
+  <div class="text-center text-lg font-semibold mb-4">
+    Total a dividir: S/ {{ this.data.total | number:'1.2-2' }}
+  </div>
+
+  <mat-form-field subscriptSizing="dynamic" class="w-full mb-4">
+    <mat-label>Número de cuotas</mat-label>
+    <input
+      matInput
+      type="number"
+      min="1"
+      [ngModel]="numeroCuotas()"
+      (ngModelChange)="numeroCuotas.set($event)">
+  </mat-form-field>
+
+  <div class="flex flex-row gap-2 justify-center mb-4">
+    <button mat-stroked-button type="button" (click)="generarAutomatico(30)">
+      Dividir a 30 días
+    </button>
+    <button mat-stroked-button type="button" (click)="generarAutomatico(4)">
+      Dividir a 4 días
+    </button>
+    <button mat-stroked-button type="button" (click)="agregarCuotaVacia()">
+      <mat-icon>add</mat-icon>
+      Agregar manual
+    </button>
+  </div>
+
+  @if (cuotas().length > 0) {
+    <table class="w-full text-sm border-t border-gray-300">
+      <thead>
+        <tr class="text-left text-gray-500">
+          <th class="py-2">Monto</th>
+          <th class="py-2">Fecha de vencimiento</th>
+          <th class="py-2"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (cuota of cuotas(); track $index) {
+          <tr class="border-t border-gray-200">
+            <td class="py-2">
+              <mat-form-field subscriptSizing="dynamic" class="w-32">
+                <input
+                  matInput
+                  type="number"
+                  step="0.01"
+                  [ngModel]="cuota.monto"
+                  (ngModelChange)="actualizarMonto($index, $event)">
+              </mat-form-field>
+            </td>
+            <td class="py-2">
+              <mat-form-field subscriptSizing="dynamic" class="w-40">
+                <input
+                  matInput
+                  [matDatepicker]="picker"
+                  [ngModel]="cuota.fecha"
+                  (ngModelChange)="actualizarFecha($index, $event)">
+                <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+                <mat-datepicker #picker></mat-datepicker>
+              </mat-form-field>
+            </td>
+            <td class="py-2 text-right">
+              <button mat-icon-button type="button" (click)="eliminarCuota($index)" aria-label="Quitar cuota">
+                <mat-icon>delete</mat-icon>
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <div class="flex justify-between text-sm px-1">
+      <span>Suma actual: S/ {{ sumaActual() }}</span>
+      @if (!cuadraTotal()) {
+        <span class="text-red-600 font-medium">
+          Falta cuadrar: S/ {{ diferencia() }}
+        </span>
+      } @else {
+        <span class="text-green-600 font-medium">✓ Cuadra con el total</span>
+      }
+    </div>
+  }
+
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cerrar()">Cancelar</button>
+  <button
+    matButton="filled"
+    class="!bg-blue-600 !text-white hover:!bg-blue-700 disabled:!bg-gray-400"
+    [disabled]="!cuadraTotal() || cuotas().length === 0"
+    (click)="confirmar()">
+    Confirmar cuotas
+  </button>
+</mat-dialog-actions>

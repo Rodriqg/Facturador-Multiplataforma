@@ -1,0 +1,9 @@
+.mat-mdc-row {
+  background-color: none;
+  &:hover{
+    background-color: oklch(96.7% 0.003 264.542);
+  }
+  &:active {
+    background-color: oklch(92.8% 0.003 264.542);
+  }
+}

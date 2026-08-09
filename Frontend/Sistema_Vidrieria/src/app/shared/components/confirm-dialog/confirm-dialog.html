@@ -1,0 +1,23 @@
+<h2 
+    mat-dialog-title>
+    Anular Comprobante
+</h2>
+<mat-dialog-content>
+  ¿Estas Seguro?
+</mat-dialog-content>
+<mat-dialog-actions>
+    <button 
+        matButton
+        class=""
+        (click)="cerrar()"
+        aria-label="Cancelar">
+        Cancelar
+    </button>
+    <button 
+        matButton
+        class="!bg-red-600 !text-white hover:!bg-red-700"
+        (click)="confirmar()"
+        aria-label="Anular Comprobante">
+        Confirmar
+    </button>
+</mat-dialog-actions>

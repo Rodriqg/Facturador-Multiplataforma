@@ -1,0 +1,110 @@
+<h2 
+    align="center"
+    mat-dialog-title>
+    Crear Comprobante
+</h2>
+<form [formGroup]="formComprobante" (ngSubmit)="continuar()">
+    <mat-dialog-content
+        align="center"
+        class="flex flex-col">
+        <h4 class="text-start text-base font-semibold mb-2">Tipo de comprobante</h4>
+        <mat-form-field
+            class="w-full">
+            <mat-label>Tipo Comprobante</mat-label>
+            <mat-select
+                formControlName="tipo_documento">
+                <mat-option value="FACTURA">Factura</mat-option>
+                <mat-option value="BOLETA">Boleta Electrónica</mat-option>
+            </mat-select>
+        </mat-form-field>
+        <h4 class="text-start text-base font-semibold mb-2">Tipo de pago</h4>
+        <mat-form-field
+            class="w-full">
+            <mat-label>Tipo Pago</mat-label>
+            <mat-select
+                    formControlName="tipo_pago">
+            @if (this.formComprobante.get('tipo_documento')?.value == 'BOLETA') {
+                    <mat-option value="CONTADO">Contado</mat-option>
+                    <mat-option value="CREDITO" disabled>Crédito</mat-option>
+            } @else{
+                    <mat-option value="CONTADO">Contado</mat-option>
+                    <mat-option value="CREDITO">Crédito</mat-option>
+            }
+            </mat-select>
+
+        </mat-form-field>
+        <div class="flex flex-row w-full justify-between items-center mb-4">
+            <h4 class="text-base text-black">¿Incluye detracción?</h4>
+            <mat-checkbox
+                formControlName="es_detraccion"
+                class =""
+                labelPosition="before">
+            </mat-checkbox>
+        </div>
+        <h4 class="text-start text-base font-semibold mb-2">Cliente</h4>
+        <mat-form-field
+            class="w-full">
+            <mat-label>Tipo Documento</mat-label>
+            <mat-select
+                formControlName="tipo_documento_cliente">
+            @if (formComprobante.get('tipo_documento')?.value == 'FACTURA') {
+                    <mat-option value="RUC">RUC</mat-option>
+                    <mat-option value="DNI" disabled>DNI</mat-option>
+            }@else {
+                    <mat-option value="RUC">RUC</mat-option>
+                    <mat-option value="DNI">DNI</mat-option>
+            }
+            </mat-select>
+        </mat-form-field>
+        
+        <div class="flex flex-row w-full gap-2 justify-center items-center mb-4">
+            <mat-form-field
+                subscriptSizing="dynamic"
+                class="w-full">
+                <mat-label>Documento del Cliente</mat-label>
+                <input
+                    type="search"
+                    matInput 
+                    placeholder="Ingrese el documento del cliente"
+                    [value]="numeroDocumentoCliente()"
+                    [disabled]="formComprobante.get('tipo_documento_cliente')?.value === ''"
+                    readonly>
+            </mat-form-field>
+            <button
+                class=""
+                mat-icon-button
+                type="button"
+                matSuffix
+                aria-label="Buscar"
+                (click)="buscarCliente()"
+                [disabled]="formComprobante.get('tipo_documento_cliente')?.value === ''">
+                <mat-icon>search</mat-icon>
+            </button>
+        </div>
+        
+        @if (formComprobante.get('tipo_pago')?.value == 'CREDITO' && formComprobante.get('tipo_documento')?.value == 'FACTURA') {
+            <h4 class="text-start text-base font-semibold mb-2">Número de cuotas</h4>
+            <mat-form-field class="w-full">
+                <mat-label>Número Cuotas</mat-label>
+                <input matInput  
+                    min="1"
+                    type="number"
+                    formControlName="cuotas">
+            </mat-form-field>
+        }
+
+    </mat-dialog-content>
+    <mat-dialog-actions
+        align="center">
+        <button        
+            matButton
+            type="submit"
+            class="
+                !bg-blue-600 !text-white hover:!bg-blue-700
+                disabled:!bg-gray-400 disabled:!text-gray-700 disabled:hover:!bg-gray-400"
+            aria-label="Continuar"
+            [disabled]="formComprobante.invalid">
+            Continuar
+        </button>
+    </mat-dialog-actions>
+</form>
