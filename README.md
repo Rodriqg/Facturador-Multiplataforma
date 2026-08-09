@@ -4,7 +4,7 @@ Sistema integral de facturación e inventario diseñado con una arquitectura dis
 
 ## Arquitectura del Sistema
 *<img width="610" height="908" alt="ERDLogicDiagram" src="https://github.com/user-attachments/assets/0802cdd0-88e3-4f26-ba60-491c6eb68ada" />*
-![Diagrama de Arquitectura](./ruta-a-tu-imagen/arquitectura.png)
+![Diagrama de Arquitectura](./Arquitectura/ERDLogicDiagram.jpg)
 
 ## Estructura del Repositorio
 
