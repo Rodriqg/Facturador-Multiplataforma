@@ -9,9 +9,9 @@ Sistema integral de facturación e inventario diseñado con una arquitectura dis
 
 Este monorepo está dividido en tres directorios principales:
 
-*   [**`/backend`**](./backend) - **Java Spring Boot:** API RESTful centralizada. Gestiona la lógica de facturación, inventario, control de accesos y persistencia de datos.
-*   [**`/frontend-admin`**](./frontend-admin) - **Angular:** Panel de administración web para la gestión en tiempo real y visualización de datos.
-*   [**`/mobile-app`**](./mobile-app) - **Flutter:** (En desarrollo) Cliente móvil diseñado para el uso operativo e independiente de los usuarios.
+*   [**`/backend`**](./Backend/Sistema_Vidrieria) - **Java Spring Boot:** API RESTful centralizada. Gestiona la lógica de facturación, inventario, control de accesos y persistencia de datos.
+*   [**`/frontend-admin`**](./Frontend/Sistema_Vidrieria) - **Angular:** Panel de administración web para la gestión en tiempo real y visualización de datos.
+*   [**`/mobile-app`**](./Flutter/facturador_multiplatform) - **Flutter:** (En desarrollo) Cliente móvil diseñado para el uso operativo e independiente de los usuarios.
 
 ## Tecnologías Principales
 *   **Backend:** Java, Spring Boot, Spring Security (JWT), Oracle Database.
