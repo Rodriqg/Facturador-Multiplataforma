@@ -12,7 +12,10 @@
             </h2>
         
             <div class="flex flex-col gap-2 mt-4">   
-                <button mat-button>
+                <button 
+                    mat-button
+                    routerLink="/clientes"
+                    (click)="sidenav.toggle()">
                     <mat-icon>person</mat-icon>
                     Clientes
                 </button>
@@ -25,7 +28,10 @@
                     Comprobantes
                 </button>
             
-                <button mat-button>
+                <button
+                    mat-button
+                    routerLink="/productos"
+                    (click)="sidenav.toggle()">
                     <mat-icon>inventory</mat-icon>
                     Productos
                 </button>

@@ -1,8 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-
-
-import { FormsModule } from '@angular/forms';
+import { FormBuilder, FormsModule, Validators, ReactiveFormsModule } from '@angular/forms';
 
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -23,7 +21,7 @@ import { CrearComprobante } from '../crear-comprobante/crear-comprobante';
   standalone: true,
   selector: 'app-listar-comprobantes',
   imports: [
-    FormsModule, DatePipe,
+    FormsModule, ReactiveFormsModule, DatePipe,
     MatFormFieldModule, 
     MatInputModule, MatDatepickerModule, MatButtonModule,
     MatTableModule, 
@@ -36,24 +34,26 @@ import { CrearComprobante } from '../crear-comprobante/crear-comprobante';
 export class ListarComprobantes{
 
   private facturacionService = inject(FacturacionService);
+  private fb = inject(FormBuilder);
 
   listaComprobantes = signal<ComprobanteListItemResponse[]>([]);
   columnas: string[] = ['id', 'tipoComprobante', 'fechaCreacion',  'cliente', 'total', 'estado'];
+  
   //Fechas de búsqueda
-  inicio: Date | null = null;
-  fin: Date | null = null;
-  //Paginación
-  pageSize = signal(5);
-  pageIndex = signal(0);
+  filtroFecha = this.fb.group({
+    inicio: this.fb.control<Date | null>(null, Validators.required),
+    fin: this.fb.control<Date | null>(null, Validators.required)
+  })
+  
 
   //GET
   listarComprobantes(){
-    if (!this.inicio || !this.fin) {
-      return;
-    }
-    const finAjustado = new Date(this.fin);
+    if (this.filtroFecha.invalid) {return;}
+    const { inicio, fin } = this.filtroFecha.getRawValue();
+    if (!inicio || !fin) {return;}
+    const finAjustado = new Date(fin!);
     finAjustado.setHours(23, 59, 59, 999);
-    this.facturacionService.listarComprobantes(formatDateTime(this.inicio), formatDateTime(this.fin)).subscribe({
+    this.facturacionService.listarComprobantes(formatDateTime(inicio), formatDateTime(finAjustado)).subscribe({
       next: (response) =>{
         this.listaComprobantes.set(response);
         this.pageIndex.set(0);
@@ -64,6 +64,10 @@ export class ListarComprobantes{
       }
     })
   }
+
+  //Paginación
+  pageSize = signal(5);
+  pageIndex = signal(0);
 
   //Paginación
   comprobantesPaginados = computed(() => {

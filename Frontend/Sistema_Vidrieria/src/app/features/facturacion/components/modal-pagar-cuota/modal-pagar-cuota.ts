@@ -9,6 +9,7 @@ import { MatOptionModule } from '@angular/material/core';
 import { FacturacionService } from '../../facturacion-service';
 import { CuotaPatchRequest } from '../../models/request/cuota-patch-request';
 import { MetodoPago } from '../../models/metodo-pago.model';
+import { MatInputModule } from '@angular/material/input';
 
 
 
@@ -17,10 +18,9 @@ import { MetodoPago } from '../../models/metodo-pago.model';
   imports: [
     MatDialogModule,
     MatFormFieldModule,
+    MatInputModule,
     MatSelectModule,
     MatButtonModule,
-    MatOptionModule,
-    MatFormField,
     FormsModule
   ],
   templateUrl: './modal-pagar-cuota.html',

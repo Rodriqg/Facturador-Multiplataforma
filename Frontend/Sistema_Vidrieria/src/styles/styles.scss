@@ -4,7 +4,7 @@
 // Learn more about theming and how to use it for your application's
 // custom components at https://material.angular.dev/guide/theming
 @use '@angular/material' as mat;
-@use "tailwindcss";
+@use "./theme-colors" as persontheme;
 
 
 
@@ -15,17 +15,24 @@
 
 html {
   height: 100%;
+  color-scheme: dark;
   @include mat.theme(
     (
-      color: (
-        primary: mat.$azure-palette,
-        tertiary: mat.$blue-palette,
-        error: mat.$red-palette,
-      ),
+      color: mat.$cyan-palette,
       typography: Roboto,
       density: 0,
     )
   );
+  // @include mat.theme(
+  //   (
+  //     color: (
+  //       primary: persontheme.$primary-palette,
+  //       tertiary: persontheme.$tertiary-palette,
+  //     ),
+  //     typography: Roboto,
+  //     density: 0,
+  //   )
+  // );
 }
 
 body {
@@ -46,3 +53,8 @@ body {
   height: 100%;
 }
 /* You can add global styles to this file, and also import other style files */
+
+
+@include mat.dialog-overrides((
+  container-shape: 5px
+));

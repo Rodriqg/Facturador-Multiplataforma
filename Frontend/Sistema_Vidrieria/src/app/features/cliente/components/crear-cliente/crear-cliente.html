@@ -1,0 +1,73 @@
+<form [formGroup]="clienteForm" (ngSubmit)="registrarCliente()" class="" >
+  <div class="flex flex-row items-center justify-between pt-2">
+    <h2 class="" mat-dialog-title>
+      Crear Cliente
+    </h2>
+    <button 
+      matIconButton 
+      matDialogClose 
+      type="button"
+      class="mx-4">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+  <mat-dialog-content>
+    <mat-form-field class="w-full">
+      <mat-label>Nombre de empresa / cliente</mat-label>
+      <input matInput placeholder="Ex. ANYPSA" formControlName="nombre">
+      <mat-error>Campo nombre es requerido</mat-error>
+    </mat-form-field>
+
+    <mat-form-field class="w-full">
+      <mat-label>Tipo de documento</mat-label>
+      <mat-select formControlName="tipo_documento">
+        @for (tipo of tiposDoc; track tipo) {
+          <mat-option [value]="tipo">{{tipo}}</mat-option>
+        }
+      </mat-select>
+      <mat-error>Campo tipo de documento es requerido</mat-error>
+    </mat-form-field>
+
+    <mat-form-field class="w-full">
+      <mat-label>Numero de documento</mat-label>
+      <input matInput placeholder="10057684651" formControlName="numero_doc">
+      @if (clienteForm.get('numero_doc')?.hasError('required')) {
+        <mat-error>Campo de numero de documento es requerido</mat-error>
+      } 
+      @if (clienteForm.get('numero_doc')?.hasError('pattern')) {
+        <mat-error>
+          @if (clienteForm.get('tipo_documento')?.value === 'DNI') {
+            El DNI debe tener 8 dígitos
+          } @else if (clienteForm.get('tipo_documento')?.value === 'RUC') {
+            El RUC debe tener 11 dígitos
+          }
+        </mat-error>
+      }
+      
+    </mat-form-field>
+
+    <mat-form-field class="w-full">
+      <mat-label>Numero de celular</mat-label>
+      <input matInput type="tel" placeholder="+51 999999999" formControlName="telefono">
+    </mat-form-field>
+
+    <mat-form-field class="w-full">
+      <mat-label>Dirección</mat-label>
+      <input matInput type="text" placeholder="Av. Arenales 984" formControlName="direccion">
+    </mat-form-field>
+
+    <mat-form-field class="w-full">
+      <mat-label>Correo Electrónico</mat-label>
+      <input matInput type="email" placeholder="correocorporativo@gmail.com" formControlName="correo">
+    </mat-form-field>
+  </mat-dialog-content>
+
+  <mat-dialog-actions class="">
+    <button matButton="tonal" mat-dialog-close class="rounded-2xl!" type="button">Cancelar</button>
+    <button matButton="tonal" 
+      [disabled]="clienteForm.invalid" 
+      type="submit"
+      class="rounded-2xl!">Crear</button>
+  </mat-dialog-actions>
+  
+</form>
