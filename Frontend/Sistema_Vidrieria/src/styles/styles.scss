@@ -18,7 +18,7 @@ html {
   color-scheme: dark;
   @include mat.theme(
     (
-      color: mat.$cyan-palette,
+      color: mat.$violet-palette,
       typography: Roboto,
       density: 0,
     )

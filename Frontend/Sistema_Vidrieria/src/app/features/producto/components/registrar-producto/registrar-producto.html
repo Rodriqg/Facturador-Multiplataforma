@@ -1,0 +1,40 @@
+<form action="" [formGroup]="productoForm" (ngSubmit)="registrarProducto()">
+    <div class="flex flex-row justify-between">
+        <h2 class="" mat-dialog-title>Registrar Producto </h2>
+        <button matIconButton matDialogClose type="button" class="m-4">
+            <mat-icon>close</mat-icon>    
+        </button>
+    </div>
+
+    <mat-dialog-content>
+        <mat-form-field class="w-full">
+            <mat-label>Nombre de Producto</mat-label>
+            <input matInput placeholder="Ex. Vidrio 3mm" formControlName="nombre">
+            <mat-error>Campo nombre es requerido</mat-error>
+        </mat-form-field>
+        <mat-form-field class="w-full">
+            <mat-label>Unidad de Medida</mat-label>
+            <mat-select formControlName="unidad_medida">
+                @for (tipo of tiposDoc; track tipo) {
+                <mat-option [value]="tipo">{{tipo}}</mat-option>
+                }
+            </mat-select>
+            <mat-error>Campo Unidad de Medida es requerido</mat-error>
+        </mat-form-field>    
+        <mat-form-field class="w-full">
+            <mat-label>Precio</mat-label>
+            <input matInput placeholder="13.00" formControlName="precio_unidad_con_igv" 
+                type="number"
+                min="0">
+            <mat-error>Campo de precio es requerido</mat-error>
+        </mat-form-field>
+        <mat-form-field class="w-full">
+            <mat-label>Descripción</mat-label>
+            <input matInput placeholder="Ex: Pulido/Arenado" formControlName="descripcion">
+        </mat-form-field>
+    </mat-dialog-content>
+    <mat-dialog-actions>
+    <button class="rounded-xl!" matButton="tonal" type="button" matDialogClose>Cancelar</button>
+    <button class="rounded-xl!" matButton="tonal" type="submit">Crear</button>
+    </mat-dialog-actions>
+</form>
