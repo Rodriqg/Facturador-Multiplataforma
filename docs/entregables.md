@@ -22,10 +22,10 @@ Ola 1 (en paralelo): **E1, E1b, E2, E3**. Ninguno depende de otro.
 
 **Alcance:**
 - `docker-compose.yml` en `backend/` con PostgreSQL; `application.yml` lee la conexión de variables de entorno; `.env.example`.
-- Migración Flyway `V1` con tablas `cliente` y `producto` según `modelo-datos.md` (+ fila semilla "CLIENTES VARIOS" `SIN_DOCUMENTO`).
+- Migración Flyway `V1` con tablas `cliente`, `producto` y `producto_precio_historial` según `modelo-datos.md`. Cada cambio de `precio_con_igv` agrega una fila al historial.
 - Endpoints `/api/v1/clientes`, `/api/v1/clientes/{id}`, `/api/v1/productos`, `/api/v1/productos/{id}` **exactamente** como en `openapi.yaml`: búsqueda `q`, paginación, `actualizado_desde`, `incluir_inactivos`, idempotencia por `id` (200 / 201 / 409).
 - `/api/v1/consultas/documento/{tipo}/{numero}`: interfaz `ConsultaDocumentoPort` con una implementación falsa que responde 503. La real llega después de E3.
-- Validaciones: DNI 8 dígitos; RUC 11 dígitos **con dígito verificador**; documento único por tipo (409).
+- Validaciones: DNI 8 dígitos; RUC 11 dígitos **con dígito verificador**; documento único por tipo (409); `SIN_DOCUMENTO` no lleva número (se permiten varios).
 - Errores en `application/problem+json` con `codigo` y `errores[]`.
 - Jackson en snake_case; dinero serializado como string con 2 decimales.
 - Seguridad: por ahora todo abierto, **solo** escuchando en localhost (la auth llega en E4). CORS cerrado.
@@ -56,8 +56,9 @@ Ola 1 (en paralelo): **E1, E1b, E2, E3**. Ninguno depende de otro.
 - Modelos Dart que reflejan `Cliente` y `Producto` del contrato (fromJson/toJson en snake_case, dinero como `Decimal`).
 - Repositorio con interfaz + **implementación falsa en memoria** (con unos 10 productos de vidriería de ejemplo). Todavía no hay backend.
 - Pantalla **Inicio**: botones grandes "Nueva boleta", "Nueva factura", "Cotización" (deshabilitados, llegan en E5), "Clientes", "Productos".
-- **Clientes**: lista con buscador, crear y editar (tipo de documento, número, nombre, dirección, teléfono). Valida DNI de 8 dígitos y RUC de 11 dígitos con dígito verificador.
-- **Productos**: lista con buscador, crear y editar (nombre, unidad, precio con IGV).
+- **Clientes**: lista con buscador, crear y editar (tipo de documento, número, nombre, dirección opcional, teléfono, casilla "cliente frecuente"). `SIN_DOCUMENTO` solo pide el nombre. Valida DNI de 8 dígitos y RUC de 11 dígitos con dígito verificador.
+- **Productos**: lista con buscador, crear y editar: nombre, **tipo de precio** ("por unidad" o "por pie²") y precio con IGV. Si es por pie², la etiqueta dice "Precio del pie² (S/)".
+- Datos falsos realistas: planchas y cortes de vidrio incoloro 2/3/4/5.5/6 mm, espejos 2/3 mm, silicona, ventanas de fierro con vidrio.
 - Diseño para usuarios **no técnicos**: letra grande, botones de al menos 48dp, pocos campos por pantalla, todo en español.
 
 **Aceptación:**
@@ -72,7 +73,14 @@ Ola 1 (en paralelo): **E1, E1b, E2, E3**. Ninguno depende de otro.
 1. **Vías de emisión** para un contribuyente pequeño que hoy emite desde el portal SOL: SEE-SOL, SEE-SFS, SEE-Del Contribuyente, SEE-OSE/PSE. Para cada una: requisitos (certificado digital, alta, homologación), costo y si permite integrarse desde un sistema propio por API.
 2. **3 proveedores PSE/OSE** con API REST usados en Perú: precio por plan, límites, si tienen entorno de pruebas gratis y si la base de clientes y productos se puede mantener del lado propio.
 3. **Emisión directa** (SEE-Del Contribuyente) con librerías Java (p. ej. Project OpenUBL XBuilder/XSender): requisitos y qué tan viable es para una sola tienda.
-4. **Reglas** marcadas `[E3]` en `contrato/modelo-datos.md`: monto a partir del cual una boleta exige identificar al cliente; plazos de envío de boletas (resumen diario o individual) y facturas; datos obligatorios de una factura a crédito (cuotas); cuándo aplica la detracción a una vidriería (venta de bienes vs. servicio de instalación) y su código; códigos de unidad de medida para pie², metro y unidad; si un comprobante rechazado consume el correlativo.
+4. **Reglas** marcadas `[E3]` en `contrato/modelo-datos.md`:
+   a. Monto a partir del cual una boleta exige identificar al cliente con DNI (la tienda ha emitido boletas con solo un nombre hasta S/ 500).
+   b. Bancarización: desde qué monto el pago debe hacerse por medio bancario y si eso afecta la boleta o factura (la tienda entiende "boleta hasta S/ 2,000 si pagan por depósito").
+   c. Plazos de envío de boletas (resumen diario o individual) y facturas.
+   d. Si las series del portal SOL (`E001`, `EB01`) pueden convivir con series nuevas (`F001`, `B001`) de otro medio de emisión del mismo RUC.
+   e. Detracción para una vidriería que **vende vidrio** (bien) y a veces **instala** (servicio): cuándo una factura es operación sujeta y qué pasa si solo se imprime la cuenta de detracción en la observación sin marcarla como sujeta.
+   f. Riesgo de emitir como "bien" una venta que incluyó instalación.
+   g. Códigos de unidad de medida (NIU, MTR, ZZ) y si un comprobante rechazado consume el correlativo.
 5. **Consulta RUC/DNI**: opciones (oficiales y de terceros) para autocompletar, con costo y límites.
 6. **Recomendación** para esta tienda, en una tabla de pros y contras.
 

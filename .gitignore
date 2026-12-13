@@ -19,3 +19,6 @@ node_modules/
 .pytest_cache/
 __pycache__/
 .venv/
+
+# datos reales (comprobantes con datos de clientes): nunca al repo
+data/

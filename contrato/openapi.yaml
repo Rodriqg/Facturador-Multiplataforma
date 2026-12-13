@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Facturador Vidriería API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Contrato entre `backend/` (Spring Boot) y `app/` (Flutter).
     Reglas de negocio y cálculo: ver `contrato/modelo-datos.md`.
@@ -423,9 +423,17 @@ components:
     TipoDocumento:
       type: string
       enum: [DNI, RUC, CE, SIN_DOCUMENTO]
-    Unidad:
+    UnidadSunat:
       type: string
-      enum: [UNIDAD, PIE2, METRO, SERVICIO]
+      enum: [UNIDAD, METRO, SERVICIO]
+      default: UNIDAD
+    TipoPrecio:
+      type: string
+      enum: [POR_UNIDAD, POR_PIE2]
+      description: 'Cómo se calcula el precio. POR_PIE2 = precio_con_igv es el precio del pie² actual.'
+    UsarDireccion:
+      type: string
+      enum: [CLIENTE, EMISOR]
     TipoVenta:
       type: string
       enum: [COTIZACION, BOLETA, FACTURA]
@@ -459,6 +467,7 @@ components:
         direccion: { type: [string, 'null'], maxLength: 250 }
         telefono: { type: [string, 'null'], maxLength: 15 }
         correo: { type: [string, 'null'], format: email, maxLength: 100 }
+        frecuente: { type: boolean, default: false, description: 'Precio sugerido redondeado hacia abajo si es frecuente, hacia arriba si es nuevo' }
     ClienteCambios:
       type: object
       minProperties: 1
@@ -467,6 +476,7 @@ components:
         direccion: { type: [string, 'null'], maxLength: 250 }
         telefono: { type: [string, 'null'], maxLength: 15 }
         correo: { type: [string, 'null'], format: email, maxLength: 100 }
+        frecuente: { type: boolean }
         activo: { type: boolean }
     Cliente:
       allOf:
@@ -488,21 +498,23 @@ components:
 
     ProductoNuevo:
       type: object
-      required: [id, nombre, unidad, precio_con_igv]
+      required: [id, nombre, tipo_precio, precio_con_igv]
       properties:
         id: { type: string, format: uuid }
         codigo: { type: [string, 'null'], maxLength: 30 }
         nombre: { type: string, maxLength: 150 }
-        unidad: { $ref: '#/components/schemas/Unidad' }
+        tipo_precio: { $ref: '#/components/schemas/TipoPrecio' }
         precio_con_igv: { $ref: '#/components/schemas/Money' }
+        unidad_sunat: { $ref: '#/components/schemas/UnidadSunat' }
     ProductoCambios:
       type: object
       minProperties: 1
       properties:
         codigo: { type: [string, 'null'], maxLength: 30 }
         nombre: { type: string, maxLength: 150 }
-        unidad: { $ref: '#/components/schemas/Unidad' }
+        tipo_precio: { $ref: '#/components/schemas/TipoPrecio' }
         precio_con_igv: { $ref: '#/components/schemas/Money' }
+        unidad_sunat: { $ref: '#/components/schemas/UnidadSunat' }
         activo: { type: boolean }
     Producto:
       allOf:
@@ -525,18 +537,16 @@ components:
 
     VentaItemNuevo:
       type: object
-      required: [descripcion, unidad, modo_precio]
+      required: [descripcion, cantidad, modo_precio]
       description: |
-        UNITARIO exige `precio_unitario_con_igv` y (`cantidad` o medidas).
-        TOTAL exige `importe_con_igv` y (`cantidad` o medidas).
-        Medidas (`ancho_cm`, `alto_cm`, `piezas`) solo para unidad PIE2; si vienen, `cantidad` se calcula.
+        UNITARIO exige `precio_unitario_con_igv`; TOTAL exige `importe_con_igv`.
+        `ancho_cm`/`alto_cm` son informativos (corte de un producto POR_PIE2): no cambian la cantidad ni la unidad.
       properties:
         producto_id: { type: [string, 'null'], format: uuid }
         descripcion: { type: string, maxLength: 250 }
-        unidad: { $ref: '#/components/schemas/Unidad' }
+        unidad_sunat: { $ref: '#/components/schemas/UnidadSunat' }
         ancho_cm: { type: [string, 'null'], pattern: '^[0-9]+(\.[0-9]{1,2})?$' }
         alto_cm: { type: [string, 'null'], pattern: '^[0-9]+(\.[0-9]{1,2})?$' }
-        piezas: { type: [integer, 'null'], minimum: 1 }
         cantidad: { $ref: '#/components/schemas/Cantidad' }
         modo_precio: { $ref: '#/components/schemas/ModoPrecio' }
         precio_unitario_con_igv: { $ref: '#/components/schemas/PrecioUnitario' }
@@ -545,8 +555,9 @@ components:
       allOf:
         - $ref: '#/components/schemas/VentaItemNuevo'
         - type: object
-          required: [cantidad, precio_unitario_con_igv, importe_con_igv, valor_venta, igv]
+          required: [unidad_sunat, precio_unitario_con_igv, valor_unitario, importe_con_igv, valor_venta, igv]
           properties:
+            valor_unitario: { type: string, pattern: '^[0-9]+\.[0-9]{1,10}$', description: 'Sin IGV, hasta 10 decimales' }
             valor_venta: { $ref: '#/components/schemas/Money' }
             igv: { $ref: '#/components/schemas/Money' }
 
@@ -564,14 +575,6 @@ components:
           properties:
             pagada_en: { type: [string, 'null'], format: date-time }
 
-    Detraccion:
-      type: object
-      required: [codigo_bien_servicio, porcentaje, cuenta_banco_nacion]
-      properties:
-        codigo_bien_servicio: { type: string, description: 'Catálogo 54 SUNAT (ver E3)' }
-        porcentaje: { type: string, pattern: '^[0-9]+\.[0-9]{2}$' }
-        monto: { $ref: '#/components/schemas/Money' }
-        cuenta_banco_nacion: { type: string }
 
     VentaNueva:
       type: object
@@ -588,7 +591,7 @@ components:
         cuotas:
           type: array
           items: { $ref: '#/components/schemas/CuotaNueva' }
-        detraccion: { oneOf: [ { $ref: '#/components/schemas/Detraccion' }, { type: 'null' } ] }
+        usar_direccion: { $ref: '#/components/schemas/UsarDireccion' }
         observacion: { type: [string, 'null'], maxLength: 250 }
         creado_offline_en: { type: [string, 'null'], format: date-time, description: 'Cuándo se armó en el celular si fue sin señal' }
 
@@ -615,11 +618,11 @@ components:
         forma_pago: { $ref: '#/components/schemas/FormaPago' }
         items: { type: array, items: { $ref: '#/components/schemas/VentaItem' } }
         cuotas: { type: array, items: { $ref: '#/components/schemas/Cuota' } }
-        detraccion: { oneOf: [ { $ref: '#/components/schemas/Detraccion' }, { type: 'null' } ] }
+        usar_direccion: { $ref: '#/components/schemas/UsarDireccion' }
         op_gravada: { $ref: '#/components/schemas/Money' }
         igv: { $ref: '#/components/schemas/Money' }
         total: { $ref: '#/components/schemas/Money' }
-        observacion: { type: [string, 'null'] }
+        observacion: { type: [string, 'null'], description: 'En FACTURA incluye "CTA. DETRACC: ..." si el emisor la tiene configurada' }
         sunat: { oneOf: [ { $ref: '#/components/schemas/RespuestaSunat' }, { type: 'null' } ] }
         origen_cotizacion_id: { type: [string, 'null'], format: uuid }
         creado_en: { type: string, format: date-time }
