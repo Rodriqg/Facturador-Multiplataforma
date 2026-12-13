@@ -1,0 +1,14 @@
+﻿spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/facturador}
+    username: ${DB_USER:facturador}
+    password: ${DB_PASSWORD:facturador}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+server:
+  address: 127.0.0.1
+  port: ${PORT:8080}
