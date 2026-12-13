@@ -20,17 +20,27 @@ class InicioPage extends StatelessWidget {
           for (final label in ['Nueva boleta', 'Nueva factura', 'Cotización'])
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: OutlinedButton(onPressed: null, child: Text(label)),
+              child: OutlinedButton(
+                onPressed: () {
+                  final tipo = label == 'Nueva boleta'
+                      ? 'boleta'
+                      : label == 'Nueva factura'
+                          ? 'factura'
+                          : 'cotizacion';
+                  context.push('/nueva-venta/$tipo');
+                },
+                child: Text(label),
+              ),
             ),
           const SizedBox(height: 18),
           FilledButton.icon(
-            onPressed: () => context.go('/clientes'),
+            onPressed: () => context.push('/clientes'),
             icon: const Icon(Icons.people),
             label: const Text('Clientes'),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: () => context.go('/productos'),
+            onPressed: () => context.push('/productos'),
             icon: const Icon(Icons.window),
             label: const Text('Productos'),
           ),

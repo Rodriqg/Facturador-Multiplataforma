@@ -85,14 +85,28 @@ class _ProductosPageState extends ConsumerState<ProductosPage> {
     );
     var tipo = original?.tipoPrecio ?? TipoPrecio.POR_UNIDAD;
     final repo = ref.read(repositorioProvider);
-    await showDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => AlertDialog(
-          title: Text(original == null ? 'Nuevo producto' : 'Editar producto'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
+        builder: (ctx, setModal) => SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.92,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  original == null ? 'Nuevo producto' : 'Editar producto',
+                  style: Theme.of(ctx).textTheme.titleLarge,
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
               TextField(
                 controller: nombre,
                 decoration: const InputDecoration(labelText: 'Nombre'),
@@ -129,19 +143,40 @@ class _ProductosPageState extends ConsumerState<ProductosPage> {
                       : 'Precio por unidad (S/)',
                 ),
               ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancelar'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => _guardar(
+                          ctx,
+                          repo,
+                          original,
+                          nombre,
+                          codigo,
+                          precio,
+                          tipo,
+                        ),
+                        child: const Text('Guardar'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  _guardar(ctx, repo, original, nombre, codigo, precio, tipo),
-              child: const Text('Guardar'),
-            ),
-          ],
         ),
       ),
     );
