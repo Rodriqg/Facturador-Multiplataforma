@@ -1,20 +1,20 @@
-# Sistema Facturador Empresarial Multiplataforma (Monorepo)
+# Facturador Vidriería
 
-Sistema integral de facturación e inventario diseñado con una arquitectura distribuida. Este repositorio (Monorepo) contiene el ecosistema completo del proyecto, dividiendo la lógica de negocio, el panel administrativo web y la aplicación móvil en sus respectivos módulos.
+App Android para emitir boletas y facturas electrónicas (SUNAT) desde el celular, con base propia de clientes y productos. Hecha para una vidriería familiar.
 
-## Arquitectura del Sistema
-![Diagrama de Arquitectura](./Arquitectura/ERDLogicDiagram.jpg)
+![Stack propuesto](./Arquitectura/stack-vidrieria.png)
 
-## Estructura del Repositorio
+## Estructura
 
-Este monorepo está dividido en tres directorios principales:
+| carpeta | qué hay |
+|---|---|
+| [`contrato/`](./contrato) | Modelo de datos, reglas de cálculo y API (`openapi.yaml`): la fuente de verdad |
+| `backend/` | Spring Boot + PostgreSQL: numeración, base de datos, emisión a SUNAT (E1, E4, E6) |
+| `app/` | Flutter (Android), funciona aunque no haya señal (E2, E5) |
+| [`docs/`](./docs) | Entregables, investigación y evaluación de agentes |
+| [`Arquitectura/`](./Arquitectura) | Diagramas |
 
-*   [**`/backend`**](./Backend/Sistema_Vidrieria) - **Java Spring Boot:** API RESTful centralizada. Gestiona la lógica de facturación, inventario, control de accesos y persistencia de datos.
-*   [**`/frontend-admin`**](./Frontend/Sistema_Vidrieria) - **Angular:** Panel de administración web para la gestión en tiempo real y visualización de datos.
-*   [**`/mobile-app`**](./Flutter/facturador_multiplatform) - **Flutter:** (En desarrollo) Cliente móvil diseñado para el uso operativo e independiente de los usuarios.
+El prototipo anterior (Spring + Oracle, Angular, Flutter) quedó en la rama `legacy`.
 
-## Tecnologías Principales
-*   **Backend:** Java, Spring Boot, Spring Security (JWT), Oracle Database.
-*   **Frontend:** Angular, TypeScript, HTML/CSS.
-*   **Móvil:** Flutter, Dart.
-*   **Diseño:** StarUML para modelado de arquitectura.
+## Cómo se trabaja
+Por entregables pequeños, en paralelo cuando no dependen entre sí, con varios agentes. Ver [`AGENTS.md`](./AGENTS.md) y [`docs/entregables.md`](./docs/entregables.md).

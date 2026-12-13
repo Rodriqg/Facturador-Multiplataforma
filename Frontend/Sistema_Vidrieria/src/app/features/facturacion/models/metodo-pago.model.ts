@@ -1,1 +1,0 @@
-export type MetodoPago = 'EFECTIVO' | 'TARJETA' | 'DEPOSITO' | 'BILLETERA_ELECTRONICA';

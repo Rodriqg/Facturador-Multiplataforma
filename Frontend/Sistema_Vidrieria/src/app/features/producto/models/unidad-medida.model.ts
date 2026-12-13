@@ -1,1 +1,0 @@
-export type UnidadMedida = 'PIE2' | 'METRO' | 'UNIDAD';

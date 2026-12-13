@@ -1,5 +1,0 @@
-{
-  "tailwindCSS.experimental.configFile": {
-    "src/styles/tailwind.css": "src/**/*"
-  }
-}

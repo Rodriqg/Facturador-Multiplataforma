@@ -1,0 +1,21 @@
+# skills de agentes: viven en ~/.claude/skills y ~/.agents/skills, no en el repo
+.agents/
+skills-lock.json
+
+# secretos
+.env
+*.p12
+*.pfx
+*.jks
+
+# build / IDE
+target/
+build/
+.dart_tool/
+.idea/
+.vscode/
+*.iml
+node_modules/
+.pytest_cache/
+__pycache__/
+.venv/

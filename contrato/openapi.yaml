@@ -1,0 +1,653 @@
+openapi: 3.1.0
+info:
+  title: Facturador Vidriería API
+  version: 0.1.0
+  description: |
+    Contrato entre `backend/` (Spring Boot) y `app/` (Flutter).
+    Reglas de negocio y cálculo: ver `contrato/modelo-datos.md`.
+    Dinero y cantidades viajan como string decimal. JSON en snake_case.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearer: []
+tags:
+  - name: auth
+  - name: clientes
+  - name: productos
+  - name: ventas
+  - name: consultas
+
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Inicia sesión y devuelve un JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuario, password]
+              properties:
+                usuario: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expira_en, usuario]
+                properties:
+                  token: { type: string }
+                  expira_en: { type: string, format: date-time }
+                  usuario: { $ref: '#/components/schemas/Usuario' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+
+  /clientes:
+    get:
+      tags: [clientes]
+      summary: Lista o busca clientes
+      parameters:
+        - { name: q, in: query, description: 'Busca en nombre o número de documento', schema: { type: string } }
+        - $ref: '#/components/parameters/ActualizadoDesde'
+        - $ref: '#/components/parameters/IncluirInactivos'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaClientes' }
+    post:
+      tags: [clientes]
+      summary: Crea un cliente (idempotente por id)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClienteNuevo' }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cliente' }
+        '200':
+          description: Ya existía con el mismo contenido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cliente' }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+
+  /clientes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [clientes]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cliente' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    patch:
+      tags: [clientes]
+      summary: Actualiza campos (también activa/desactiva)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClienteCambios' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cliente' }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+
+  /productos:
+    get:
+      tags: [productos]
+      summary: Lista o busca productos
+      parameters:
+        - { name: q, in: query, description: 'Busca en nombre o código', schema: { type: string } }
+        - $ref: '#/components/parameters/ActualizadoDesde'
+        - $ref: '#/components/parameters/IncluirInactivos'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaProductos' }
+    post:
+      tags: [productos]
+      summary: Crea un producto (idempotente por id)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductoNuevo' }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Producto' }
+        '200':
+          description: Ya existía con el mismo contenido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Producto' }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+
+  /productos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [productos]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Producto' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    patch:
+      tags: [productos]
+      summary: Actualiza campos (precio, nombre, activo...)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductoCambios' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Producto' }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /consultas/documento/{tipo}/{numero}:
+    get:
+      tags: [consultas]
+      summary: Autocompleta datos de un DNI o RUC (proveedor externo; ver E3)
+      parameters:
+        - { name: tipo, in: path, required: true, schema: { type: string, enum: [DNI, RUC] } }
+        - { name: numero, in: path, required: true, schema: { type: string, pattern: '^[0-9]{8}([0-9]{3})?$' } }
+      responses:
+        '200':
+          description: Encontrado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tipo_documento, numero_documento, nombre]
+                properties:
+                  tipo_documento: { $ref: '#/components/schemas/TipoDocumento' }
+                  numero_documento: { type: string }
+                  nombre: { type: string }
+                  direccion: { type: [string, 'null'] }
+                  estado_contribuyente: { type: [string, 'null'], description: 'Solo RUC: ACTIVO, BAJA...' }
+                  condicion_domicilio: { type: [string, 'null'], description: 'Solo RUC: HABIDO, NO HABIDO...' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '503': { description: Proveedor de consulta no disponible; la app permite ingreso manual }
+
+  /ventas:
+    get:
+      tags: [ventas]
+      summary: Historial de ventas
+      parameters:
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+        - { name: tipo, in: query, schema: { $ref: '#/components/schemas/TipoVenta' } }
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoVenta' } }
+        - { name: cliente_id, in: query, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaVentas' }
+    post:
+      tags: [ventas]
+      summary: Registra una venta (cotización, boleta o factura). Idempotente por id.
+      description: |
+        Las boletas y facturas quedan en `PENDIENTE` y el servidor las numera y encola su envío.
+        Los totales que mande la app se ignoran: el servidor recalcula con las reglas de `modelo-datos.md`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VentaNueva' }
+      responses:
+        '201':
+          description: Registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '200':
+          description: Ya existía con el mismo contenido (reintento de la app)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/ReglaNegocio' }
+
+  /ventas/vista-previa:
+    post:
+      tags: [ventas]
+      summary: Calcula totales sin guardar nada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VentaNueva' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '422': { $ref: '#/components/responses/ReglaNegocio' }
+
+  /ventas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [ventas]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /ventas/{id}/convertir:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [ventas]
+      summary: Convierte una cotización en boleta o factura (crea una venta nueva)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nuevo_id, tipo]
+              properties:
+                nuevo_id: { type: string, format: uuid }
+                tipo: { type: string, enum: [BOLETA, FACTURA] }
+                cliente_id: { type: string, format: uuid, description: 'Si cambia el cliente (p. ej. factura a RUC)' }
+      responses:
+        '201':
+          description: Creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/ReglaNegocio' }
+
+  /ventas/{id}/anular:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [ventas]
+      summary: Solicita la anulación (comunicación de baja / resumen) de un comprobante aceptado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              properties:
+                motivo: { type: string, maxLength: 100 }
+      responses:
+        '202':
+          description: Anulación encolada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/ReglaNegocio' }
+
+  /ventas/{id}/pdf:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - { name: formato, in: query, schema: { type: string, enum: [A4, TICKET_80, TICKET_58], default: A4 } }
+    get:
+      tags: [ventas]
+      summary: Representación impresa (PDF con QR)
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { description: Aún no tiene número asignado }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    Size:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    ActualizadoDesde:
+      name: actualizado_desde
+      in: query
+      description: Para sincronizar la caché de la app; devuelve también inactivos
+      schema: { type: string, format: date-time }
+    IncluirInactivos:
+      name: incluir_inactivos
+      in: query
+      schema: { type: boolean, default: false }
+
+  responses:
+    Invalido:
+      description: Datos con formato inválido
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    ReglaNegocio:
+      description: Datos bien formados que rompen una regla (p. ej. factura a un DNI)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NoEncontrado:
+      description: No existe
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    Conflicto:
+      description: Mismo id con otro contenido, o documento duplicado
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NoAutorizado:
+      description: Credenciales inválidas o token vencido
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+
+  schemas:
+    Money:
+      type: string
+      pattern: '^-?[0-9]+\.[0-9]{2}$'
+      examples: ['118.00']
+    PrecioUnitario:
+      type: string
+      pattern: '^[0-9]+\.[0-9]{2,6}$'
+      examples: ['8.50', '33.333333']
+    Cantidad:
+      type: string
+      pattern: '^[0-9]+(\.[0-9]{1,4})?$'
+      examples: ['3', '11.6250']
+
+    TipoDocumento:
+      type: string
+      enum: [DNI, RUC, CE, SIN_DOCUMENTO]
+    Unidad:
+      type: string
+      enum: [UNIDAD, PIE2, METRO, SERVICIO]
+    TipoVenta:
+      type: string
+      enum: [COTIZACION, BOLETA, FACTURA]
+    EstadoVenta:
+      type: string
+      enum: [COTIZACION, PENDIENTE, NUMERADA, ENVIADA, ACEPTADA, OBSERVADA, RECHAZADA, ANULADA]
+    FormaPago:
+      type: string
+      enum: [CONTADO, CREDITO]
+    ModoPrecio:
+      type: string
+      enum: [UNITARIO, TOTAL]
+
+    Usuario:
+      type: object
+      required: [id, nombre, usuario, rol]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        usuario: { type: string }
+        rol: { type: string, enum: [ADMIN, VENDEDOR] }
+
+    ClienteNuevo:
+      type: object
+      required: [id, tipo_documento, numero_documento, nombre]
+      properties:
+        id: { type: string, format: uuid }
+        tipo_documento: { $ref: '#/components/schemas/TipoDocumento' }
+        numero_documento: { type: string, maxLength: 12 }
+        nombre: { type: string, maxLength: 200 }
+        direccion: { type: [string, 'null'], maxLength: 250 }
+        telefono: { type: [string, 'null'], maxLength: 15 }
+        correo: { type: [string, 'null'], format: email, maxLength: 100 }
+    ClienteCambios:
+      type: object
+      minProperties: 1
+      properties:
+        nombre: { type: string, maxLength: 200 }
+        direccion: { type: [string, 'null'], maxLength: 250 }
+        telefono: { type: [string, 'null'], maxLength: 15 }
+        correo: { type: [string, 'null'], format: email, maxLength: 100 }
+        activo: { type: boolean }
+    Cliente:
+      allOf:
+        - $ref: '#/components/schemas/ClienteNuevo'
+        - type: object
+          required: [activo, creado_en, actualizado_en]
+          properties:
+            activo: { type: boolean }
+            creado_en: { type: string, format: date-time }
+            actualizado_en: { type: string, format: date-time }
+    PaginaClientes:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Cliente' } }
+        total: { type: integer }
+        page: { type: integer }
+        size: { type: integer }
+
+    ProductoNuevo:
+      type: object
+      required: [id, nombre, unidad, precio_con_igv]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: [string, 'null'], maxLength: 30 }
+        nombre: { type: string, maxLength: 150 }
+        unidad: { $ref: '#/components/schemas/Unidad' }
+        precio_con_igv: { $ref: '#/components/schemas/Money' }
+    ProductoCambios:
+      type: object
+      minProperties: 1
+      properties:
+        codigo: { type: [string, 'null'], maxLength: 30 }
+        nombre: { type: string, maxLength: 150 }
+        unidad: { $ref: '#/components/schemas/Unidad' }
+        precio_con_igv: { $ref: '#/components/schemas/Money' }
+        activo: { type: boolean }
+    Producto:
+      allOf:
+        - $ref: '#/components/schemas/ProductoNuevo'
+        - type: object
+          required: [afectacion_igv, activo, creado_en, actualizado_en]
+          properties:
+            afectacion_igv: { type: string, enum: [GRAVADO] }
+            activo: { type: boolean }
+            creado_en: { type: string, format: date-time }
+            actualizado_en: { type: string, format: date-time }
+    PaginaProductos:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Producto' } }
+        total: { type: integer }
+        page: { type: integer }
+        size: { type: integer }
+
+    VentaItemNuevo:
+      type: object
+      required: [descripcion, unidad, modo_precio]
+      description: |
+        UNITARIO exige `precio_unitario_con_igv` y (`cantidad` o medidas).
+        TOTAL exige `importe_con_igv` y (`cantidad` o medidas).
+        Medidas (`ancho_cm`, `alto_cm`, `piezas`) solo para unidad PIE2; si vienen, `cantidad` se calcula.
+      properties:
+        producto_id: { type: [string, 'null'], format: uuid }
+        descripcion: { type: string, maxLength: 250 }
+        unidad: { $ref: '#/components/schemas/Unidad' }
+        ancho_cm: { type: [string, 'null'], pattern: '^[0-9]+(\.[0-9]{1,2})?$' }
+        alto_cm: { type: [string, 'null'], pattern: '^[0-9]+(\.[0-9]{1,2})?$' }
+        piezas: { type: [integer, 'null'], minimum: 1 }
+        cantidad: { $ref: '#/components/schemas/Cantidad' }
+        modo_precio: { $ref: '#/components/schemas/ModoPrecio' }
+        precio_unitario_con_igv: { $ref: '#/components/schemas/PrecioUnitario' }
+        importe_con_igv: { $ref: '#/components/schemas/Money' }
+    VentaItem:
+      allOf:
+        - $ref: '#/components/schemas/VentaItemNuevo'
+        - type: object
+          required: [cantidad, precio_unitario_con_igv, importe_con_igv, valor_venta, igv]
+          properties:
+            valor_venta: { $ref: '#/components/schemas/Money' }
+            igv: { $ref: '#/components/schemas/Money' }
+
+    CuotaNueva:
+      type: object
+      required: [numero, monto, fecha_vencimiento]
+      properties:
+        numero: { type: integer, minimum: 1 }
+        monto: { $ref: '#/components/schemas/Money' }
+        fecha_vencimiento: { type: string, format: date }
+    Cuota:
+      allOf:
+        - $ref: '#/components/schemas/CuotaNueva'
+        - type: object
+          properties:
+            pagada_en: { type: [string, 'null'], format: date-time }
+
+    Detraccion:
+      type: object
+      required: [codigo_bien_servicio, porcentaje, cuenta_banco_nacion]
+      properties:
+        codigo_bien_servicio: { type: string, description: 'Catálogo 54 SUNAT (ver E3)' }
+        porcentaje: { type: string, pattern: '^[0-9]+\.[0-9]{2}$' }
+        monto: { $ref: '#/components/schemas/Money' }
+        cuenta_banco_nacion: { type: string }
+
+    VentaNueva:
+      type: object
+      required: [id, tipo, cliente_id, forma_pago, items]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: '#/components/schemas/TipoVenta' }
+        cliente_id: { type: string, format: uuid }
+        forma_pago: { $ref: '#/components/schemas/FormaPago' }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/VentaItemNuevo' }
+        cuotas:
+          type: array
+          items: { $ref: '#/components/schemas/CuotaNueva' }
+        detraccion: { oneOf: [ { $ref: '#/components/schemas/Detraccion' }, { type: 'null' } ] }
+        observacion: { type: [string, 'null'], maxLength: 250 }
+        creado_offline_en: { type: [string, 'null'], format: date-time, description: 'Cuándo se armó en el celular si fue sin señal' }
+
+    RespuestaSunat:
+      type: object
+      properties:
+        codigo: { type: [string, 'null'] }
+        mensaje: { type: [string, 'null'] }
+        hash: { type: [string, 'null'] }
+        enviado_en: { type: [string, 'null'], format: date-time }
+
+    Venta:
+      type: object
+      required: [id, tipo, estado, cliente, forma_pago, items, op_gravada, igv, total, creado_en, actualizado_en]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: '#/components/schemas/TipoVenta' }
+        estado: { $ref: '#/components/schemas/EstadoVenta' }
+        serie: { type: [string, 'null'] }
+        correlativo: { type: [integer, 'null'] }
+        numero_completo: { type: [string, 'null'], examples: ['B001-00000123'] }
+        fecha_emision: { type: [string, 'null'], format: date }
+        cliente: { $ref: '#/components/schemas/Cliente' }
+        forma_pago: { $ref: '#/components/schemas/FormaPago' }
+        items: { type: array, items: { $ref: '#/components/schemas/VentaItem' } }
+        cuotas: { type: array, items: { $ref: '#/components/schemas/Cuota' } }
+        detraccion: { oneOf: [ { $ref: '#/components/schemas/Detraccion' }, { type: 'null' } ] }
+        op_gravada: { $ref: '#/components/schemas/Money' }
+        igv: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        observacion: { type: [string, 'null'] }
+        sunat: { oneOf: [ { $ref: '#/components/schemas/RespuestaSunat' }, { type: 'null' } ] }
+        origen_cotizacion_id: { type: [string, 'null'], format: uuid }
+        creado_en: { type: string, format: date-time }
+        actualizado_en: { type: string, format: date-time }
+    PaginaVentas:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Venta' } }
+        total: { type: integer }
+        page: { type: integer }
+        size: { type: integer }
+
+    Problema:
+      type: object
+      description: RFC 9457 (problem+json)
+      required: [title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        codigo: { type: string, description: 'Código estable para la app, p. ej. FACTURA_REQUIERE_RUC' }
+        errores:
+          type: array
+          items:
+            type: object
+            required: [campo, mensaje]
+            properties:
+              campo: { type: string }
+              mensaje: { type: string }

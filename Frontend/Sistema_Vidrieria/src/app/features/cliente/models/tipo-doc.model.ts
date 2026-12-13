@@ -1,1 +1,0 @@
-export type TipoDoc = 'DNI' | 'RUC';
