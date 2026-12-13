@@ -149,6 +149,44 @@ class ClientesProductosIntegracionTest {
     }
 
     @Test
+    void productosSonIdempotentesYSoportanBusquedaPaginacionYFiltros() throws Exception {
+        UUID primero = UUID.randomUUID();
+        String cuerpo = producto(primero, "Vidrio incoloro", "10.00");
+        mvc.perform(post("/api/v1/productos").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/productos").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/productos").contentType(MediaType.APPLICATION_JSON)
+                .content(producto(primero, "Vidrio templado", "10.00")))
+            .andExpect(status().isConflict());
+
+        UUID segundo = UUID.randomUUID();
+        mvc.perform(post("/api/v1/productos").contentType(MediaType.APPLICATION_JSON)
+                .content(producto(segundo, "Espejo 4 mm", "20.00")))
+            .andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/productos").param("q", "incoloro"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get("/api/v1/productos").param("page", "0").param("size", "1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items", hasSize(1)))
+            .andExpect(jsonPath("$.total").value(2));
+        mvc.perform(patch("/api/v1/productos/{id}", primero).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"activo\":false}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/productos"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get("/api/v1/productos").param("incluir_inactivos", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(2));
+        mvc.perform(get("/api/v1/productos").param("incluir_inactivos", "true")
+                .param("actualizado_desde", "2999-01-01T00:00:00Z"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
     void erroresIncluyenProblemJsonCodigoYListaErrores() throws Exception {
         mvc.perform(post("/api/v1/clientes").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"id\":\"no-es-uuid\"}"))
