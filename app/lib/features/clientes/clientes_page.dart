@@ -5,6 +5,30 @@ import '../../core/modelos.dart';
 import '../../core/repositorio.dart';
 import '../../core/validacion_documento.dart';
 
+Cliente clienteConCambiosDelFormulario({
+  required Cliente? original,
+  required String id,
+  required TipoDocumento tipoDocumento,
+  required String? numeroDocumento,
+  required String nombre,
+  required String? direccion,
+  required String? telefono,
+  required bool frecuente,
+  required DateTime ahora,
+}) => Cliente(
+  id: id,
+  tipoDocumento: tipoDocumento,
+  numeroDocumento: numeroDocumento,
+  nombre: nombre,
+  direccion: direccion,
+  telefono: telefono,
+  correo: original?.correo,
+  frecuente: frecuente,
+  activo: original?.activo ?? true,
+  creadoEn: original?.creadoEn ?? ahora,
+  actualizadoEn: ahora,
+);
+
 class ClientesPage extends ConsumerStatefulWidget {
   const ClientesPage({super.key});
   @override
@@ -170,7 +194,8 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
     }
     final ahora = DateTime.now().toUtc();
     await repo.guardarCliente(
-      Cliente(
+      clienteConCambiosDelFormulario(
+        original: original,
         id: original?.id ?? const Uuid().v4(),
         tipoDocumento: tipo,
         numeroDocumento: tipo == TipoDocumento.SIN_DOCUMENTO
@@ -180,8 +205,7 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
         direccion: direccion.text.trim().isEmpty ? null : direccion.text.trim(),
         telefono: telefono.text.trim().isEmpty ? null : telefono.text.trim(),
         frecuente: frecuente,
-        creadoEn: original?.creadoEn ?? ahora,
-        actualizadoEn: ahora,
+        ahora: ahora,
       ),
     );
     if (ctx.mounted) Navigator.pop(ctx);

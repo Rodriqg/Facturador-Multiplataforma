@@ -5,6 +5,26 @@ import 'package:uuid/uuid.dart';
 import '../../core/modelos.dart';
 import '../../core/repositorio.dart';
 
+Producto productoConCambiosDelFormulario({
+  required Producto? original,
+  required String id,
+  required String? codigo,
+  required String nombre,
+  required TipoPrecio tipoPrecio,
+  required Decimal precioConIgv,
+  required DateTime ahora,
+}) => Producto(
+  id: id,
+  codigo: codigo,
+  nombre: nombre,
+  tipoPrecio: tipoPrecio,
+  precioConIgv: precioConIgv,
+  unidadSunat: original?.unidadSunat ?? UnidadSunat.UNIDAD,
+  activo: original?.activo ?? true,
+  creadoEn: original?.creadoEn ?? ahora,
+  actualizadoEn: ahora,
+);
+
 class ProductosPage extends ConsumerStatefulWidget {
   const ProductosPage({super.key});
   @override
@@ -153,14 +173,14 @@ class _ProductosPageState extends ConsumerState<ProductosPage> {
     }
     final ahora = DateTime.now().toUtc();
     await repo.guardarProducto(
-      Producto(
+      productoConCambiosDelFormulario(
+        original: original,
         id: original?.id ?? const Uuid().v4(),
         codigo: codigo.text.trim().isEmpty ? null : codigo.text.trim(),
         nombre: nombre.text.trim(),
         tipoPrecio: tipo,
         precioConIgv: valor,
-        creadoEn: original?.creadoEn ?? ahora,
-        actualizadoEn: ahora,
+        ahora: ahora,
       ),
     );
     if (ctx.mounted) Navigator.pop(ctx);
