@@ -18,7 +18,7 @@ Ola 3 (en paralelo): **E4** (backend) y **E5** (app). No se tocan: uno vive en
 `backend/` y el otro en `app/`, y E5 trabaja contra el repositorio falso hasta E7.
 ✅ cerrada: PR #2 y PR #3 mezclados el 2026-12-13.
 
-Ola 4 (siguiente): **E6**, el adaptador de emisión contra el entorno de pruebas de SUNAT.
+Ola 4 (en curso): **E6**, el adaptador de emisión contra el entorno de pruebas de SUNAT.
 Ya tiene todo lo que necesita: E3 dejó la investigación y E4 el backend de ventas.
 
 ---
@@ -174,3 +174,80 @@ Ya tiene todo lo que necesita: E3 dejó la investigación y E4 el backend de ven
 **Aceptación:**
 - [ ] Cada afirmación tiene su fuente o está marcada "no confirmado".
 - [ ] Claude verifica una muestra de las fuentes; la tasa de acierto se registra en la evaluación.
+
+---
+
+## E6 · Adaptador de emisión a SUNAT (entorno beta) — `Codex` — carpeta `backend/`
+
+**Depende de:** E4 (ya mezclado) y la investigación de E3
+(`docs/investigacion/sunat-emision.md`, **léela entera antes de empezar**).
+
+**Decisión de arquitectura ya tomada:** se emite **directo** a SUNAT
+(SEE-Del Contribuyente) con Project OpenUBL, contra el **entorno beta**. No se contrata
+PSE ni OSE todavía. Por eso el adaptador va **detrás de una interfaz**: si mañana se paga
+un proveedor, se cambia la implementación y no el backend.
+
+**Librería:** `io.github.project-openubl` **`5.1.1`** (`xbuilder` + `xsender`, en el repo
+`xhandler-java`). **No uses 6.0.0**: exige Java 25 y el proyecto está en Java 21.
+
+**Alcance:**
+- Interfaz `EmisionPort` en el dominio, con dos implementaciones: la **falsa** que ya dejó
+  E4 (sigue siendo la que usan los tests) y la nueva `SunatDirectoAdapter`.
+  Cuál se usa se decide por configuración, no recompilando.
+- Generar y firmar el XML UBL 2.1 con `xbuilder` para: **factura**, **boleta**,
+  **resumen diario (RC)** y **comunicación de baja (RA)**.
+- Enviar con `xsender`:
+  - **Factura**: envío individual, CDR en la misma llamada.
+  - **Boleta**: **no se envía sola.** Se agrupa en un **resumen diario** por fecha de
+    emisión, se manda, y devuelve un **ticket**, no un CDR. El CDR se consulta después.
+  - Un día puede partirse en varios resúmenes (`RC-AAAAMMDD-1`, `-2`, …).
+- **Máquina de estados del ticket**, persistida: `POR_ENVIAR` → `ENVIADO` (con ticket) →
+  `CONSULTANDO` → `ACEPTADA` / `RECHAZADA`. Nada de esperar en memoria dentro de un
+  request: si el proceso se reinicia, el ticket se sigue consultando igual.
+- **Ante timeout no se reenvía a ciegas**: primero `getStatusCdr` para ver si SUNAT ya lo
+  tenía. Reenviar el mismo número con datos distintos da error **1033**. Está en el
+  contrato y en E3; respetalo.
+- Guardar el **XML firmado** y el **CDR** de cada comprobante. Decidí dónde (base o disco)
+  y documentá por qué en el PR.
+- Tarea programada que arma y manda el resumen diario de las boletas del día.
+  Configurable la hora; por defecto una vez al día. El plazo legal es el **7º día
+  calendario**, así que un fallo de un día no es una emergencia: que reintente, no que
+  pierda boletas.
+- Credenciales (usuario SOL secundario, clave, clave del certificado) **solo por variables
+  de entorno**, en `.env.example`. **No commitees ningún `.pfx`/`.p12`.** Para los tests,
+  generá un certificado autofirmado en el fixture.
+
+**Fuera de alcance:** PDF y QR, WhatsApp, notas de crédito, emisión en producción,
+certificado real (CDT). Todo eso es E7 o después.
+
+**Antes de escribir código, confirmá en la web y pegá las URLs en el PR:**
+- El endpoint del **servicio beta** de SUNAT y las credenciales de prueba vigentes
+  (arrancá por [Pautas del servicio BETA](https://orientacion.sunat.gob.pe/12-pautas-servicio-beta)).
+  No des por buenos los valores que circulan en blogs sin verlos en SUNAT.
+- Si hay un **tope de comprobantes por resumen diario** o de tamaño del ZIP. Yo lo busqué
+  y no lo encontré publicado. Si tampoco lo encontrás, **decilo** en vez de inventar un
+  número: esa respuesta también me sirve.
+
+**Aceptación:**
+- [ ] `.\mvnw.cmd verify` verde contra PostgreSQL real (Testcontainers), con la salida pegada en el PR.
+- [ ] Un test que arma el XML de una **factura** y verifica su estructura (tipo de
+      documento, serie-correlativo, totales, unidad de medida) contra lo que manda el
+      contrato. Que falle si los totales no cuadran.
+- [ ] Un test que arma un **resumen diario** con 3 boletas de la misma fecha y verifica
+      que las 3 figuran con su estado, y que las de otra fecha **no** entran.
+- [ ] Un test de la **máquina del ticket**: enviado → ticket → consulta → aceptado, y el
+      camino de rechazo. Con el cliente SOAP mockeado; no hace falta tocar SUNAT.
+- [ ] Un test de que un **timeout consulta `getStatusCdr` antes de reenviar**.
+- [ ] **Una prueba real contra el beta de SUNAT**, marcada para que **no corra por defecto**
+      (perfil o tag de Maven), con instrucciones de cómo correrla. En el PR pegá la salida
+      real si lograste correrla, y **si no lo lograste, decilo claramente**. Un "no pude
+      llegar al beta por X" es una respuesta aceptable; un CDR inventado no.
+
+**Dos reglas que vienen de errores de entregables anteriores:**
+1. **Nada de atajos por valor esperado.** Si un test espera un número del contrato, el
+   código debe *calcularlo*, no reconocerlo. Prohibido cualquier `if` que compare contra
+   el total, el RUC o la serie de un caso de prueba para devolver una respuesta fija.
+   En E5 eso llegó a producción con los 18 tests en verde.
+2. **Separá lo que probaste de lo que supusiste.** En el PR, lista aparte: qué corriste
+   de verdad, qué mockeaste y qué no llegaste a probar. Prefiero un reporte incompleto y
+   cierto a uno completo y falso.
