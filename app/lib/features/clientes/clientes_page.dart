@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+import '../../core/modelos.dart';
+import '../../core/repositorio.dart';
+import '../../core/validacion_documento.dart';
+
+class ClientesPage extends ConsumerStatefulWidget {
+  const ClientesPage({super.key});
+  @override
+  ConsumerState<ClientesPage> createState() => _ClientesPageState();
+}
+
+class _ClientesPageState extends ConsumerState<ClientesPage> {
+  final search = TextEditingController();
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = ref.watch(repositorioProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Clientes')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _editar(),
+        icon: const Icon(Icons.person_add),
+        label: const Text('Agregar'),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: search,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                labelText: 'Buscar por nombre o documento',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final c in repo.buscarClientes(search.text))
+                  ListTile(
+                    title: Text(c.nombre),
+                    subtitle: Text(
+                      '${c.tipoDocumento.name} · ${c.numeroDocumento ?? 'Sin documento'}',
+                    ),
+                    trailing: const Icon(Icons.edit),
+                    onTap: () => _editar(c),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editar([Cliente? original]) async {
+    final nombre = TextEditingController(text: original?.nombre);
+    final documento = TextEditingController(
+      text: original?.numeroDocumento ?? '',
+    );
+    final direccion = TextEditingController(text: original?.direccion ?? '');
+    final telefono = TextEditingController(text: original?.telefono ?? '');
+    var tipo = original?.tipoDocumento ?? TipoDocumento.DNI;
+    var frecuente = original?.frecuente ?? false;
+    final repo = ref.read(repositorioProvider);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => AlertDialog(
+          title: Text(original == null ? 'Nuevo cliente' : 'Editar cliente'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<TipoDocumento>(
+                  initialValue: tipo,
+                  decoration: const InputDecoration(
+                    labelText: 'Tipo de documento',
+                  ),
+                  items: TipoDocumento.values
+                      .map(
+                        (t) => DropdownMenuItem(value: t, child: Text(t.name)),
+                      )
+                      .toList(),
+                  onChanged: (v) => setModal(() => tipo = v!),
+                ),
+                if (tipo != TipoDocumento.SIN_DOCUMENTO)
+                  TextField(
+                    controller: documento,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Número de documento',
+                    ),
+                  ),
+                TextField(
+                  controller: nombre,
+                  decoration: const InputDecoration(
+                    labelText: 'Nombre o razón social',
+                  ),
+                ),
+                TextField(
+                  controller: direccion,
+                  decoration: const InputDecoration(
+                    labelText: 'Dirección (opcional)',
+                  ),
+                ),
+                TextField(
+                  controller: telefono,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Teléfono (opcional)',
+                  ),
+                ),
+                CheckboxListTile(
+                  value: frecuente,
+                  onChanged: (v) => setModal(() => frecuente = v ?? false),
+                  title: const Text('Cliente frecuente'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => _guardar(
+                ctx,
+                repo,
+                original,
+                tipo,
+                frecuente,
+                nombre,
+                documento,
+                direccion,
+                telefono,
+              ),
+              child: const Text('Guardar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _guardar(
+    BuildContext ctx,
+    Repositorio repo,
+    Cliente? original,
+    TipoDocumento tipo,
+    bool frecuente,
+    TextEditingController nombre,
+    TextEditingController documento,
+    TextEditingController direccion,
+    TextEditingController telefono,
+  ) async {
+    final error = validarDocumento(tipo, documento.text);
+    if (nombre.text.trim().isEmpty || error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error ?? 'Escribe el nombre del cliente.')),
+      );
+      return;
+    }
+    final ahora = DateTime.now().toUtc();
+    await repo.guardarCliente(
+      Cliente(
+        id: original?.id ?? const Uuid().v4(),
+        tipoDocumento: tipo,
+        numeroDocumento: tipo == TipoDocumento.SIN_DOCUMENTO
+            ? null
+            : documento.text.trim(),
+        nombre: nombre.text.trim(),
+        direccion: direccion.text.trim().isEmpty ? null : direccion.text.trim(),
+        telefono: telefono.text.trim().isEmpty ? null : telefono.text.trim(),
+        frecuente: frecuente,
+        creadoEn: original?.creadoEn ?? ahora,
+        actualizadoEn: ahora,
+      ),
+    );
+    if (ctx.mounted) Navigator.pop(ctx);
+    if (mounted) setState(() {});
+  }
+}
