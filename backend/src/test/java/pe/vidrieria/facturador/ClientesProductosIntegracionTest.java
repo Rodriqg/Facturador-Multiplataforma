@@ -23,8 +23,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-@SpringBootTest
-@AutoConfigureMockMvc
+@SpringBootTest(properties = {"facturador.jwt-secret=tests-secret-that-is-longer-than-32-bytes", "facturador.admin-password=temporal-test-password"})
+@AutoConfigureMockMvc(addFilters = false)
 @Testcontainers(disabledWithoutDocker = true)
 class ClientesProductosIntegracionTest {
     private static final MediaType PROBLEM_JSON = MediaType.valueOf("application/problem+json");
