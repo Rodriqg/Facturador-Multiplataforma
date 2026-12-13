@@ -33,4 +33,21 @@ void main() {
     expect(find.text('Buscar producto'), findsOneWidget);
     expect(find.textContaining('Vidrio incoloro 2 mm'), findsOneWidget);
   });
+  testWidgets('desde Clientes se puede volver a Inicio', (tester) async {
+    router.go('/');
+    await tester.pumpWidget(const ProviderScope(child: FacturadorApp()));
+    await tester.tap(find.text('Clientes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Buscar por nombre o documento'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Qué necesitas hacer?'), findsOneWidget);
+  });
+  testWidgets('Inicio abre el flujo Nueva boleta', (tester) async {
+    router.go('/');
+    await tester.pumpWidget(const ProviderScope(child: FacturadorApp()));
+    await tester.tap(find.text('Nueva boleta'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nueva boleta'), findsOneWidget);
+  });
 }

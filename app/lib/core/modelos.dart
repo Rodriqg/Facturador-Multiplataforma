@@ -8,6 +8,77 @@ enum TipoPrecio { POR_UNIDAD, POR_PIE2 }
 
 enum UnidadSunat { UNIDAD, METRO, SERVICIO }
 
+enum TipoVenta { COTIZACION, BOLETA, FACTURA }
+enum EstadoVenta { COTIZACION, PENDIENTE, NUMERADA, ENVIADA, ACEPTADA, OBSERVADA, RECHAZADA, ANULADA }
+enum FormaPago { CONTADO, CREDITO }
+enum ModoPrecio { UNITARIO, TOTAL }
+
+class VentaItemNueva {
+  const VentaItemNueva({
+    required this.descripcion,
+    required this.cantidad,
+    required this.modoPrecio,
+    this.productoId,
+    this.unidadSunat = UnidadSunat.UNIDAD,
+    this.anchoCm,
+    this.altoCm,
+    this.precioUnitarioConIgv,
+    this.importeConIgv,
+  });
+  final String descripcion;
+  final String? productoId;
+  final UnidadSunat unidadSunat;
+  final Decimal? anchoCm, altoCm;
+  final Decimal cantidad;
+  final ModoPrecio modoPrecio;
+  final Decimal? precioUnitarioConIgv;
+  final Decimal? importeConIgv;
+  Map<String, dynamic> toJson() => {
+    if (productoId != null) 'producto_id': productoId,
+    'descripcion': descripcion,
+    'unidad_sunat': unidadSunat.name,
+    if (anchoCm != null) 'ancho_cm': anchoCm!.toString(),
+    if (altoCm != null) 'alto_cm': altoCm!.toString(),
+    'cantidad': cantidad.toString(),
+    'modo_precio': modoPrecio.name,
+    if (precioUnitarioConIgv != null)
+      'precio_unitario_con_igv': precioUnitarioConIgv!.toStringAsFixed(6),
+    if (importeConIgv != null)
+      'importe_con_igv': importeConIgv!.toStringAsFixed(2),
+  };
+}
+
+class VentaNueva {
+  const VentaNueva({
+    required this.id,
+    required this.tipo,
+    required this.clienteId,
+    required this.formaPago,
+    required this.items,
+    this.usarDireccion = 'CLIENTE',
+    this.observacion,
+    this.creadoOfflineEn,
+  });
+  final String id, clienteId;
+  final TipoVenta tipo;
+  final FormaPago formaPago;
+  final List<VentaItemNueva> items;
+  final String usarDireccion;
+  final String? observacion;
+  final DateTime? creadoOfflineEn;
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'tipo': tipo.name,
+    'cliente_id': clienteId,
+    'forma_pago': formaPago.name,
+    'items': items.map((item) => item.toJson()).toList(),
+    'cuotas': const [],
+    'usar_direccion': usarDireccion,
+    'observacion': observacion,
+    'creado_offline_en': creadoOfflineEn?.toIso8601String(),
+  };
+}
+
 class Cliente {
   const Cliente({
     required this.id,

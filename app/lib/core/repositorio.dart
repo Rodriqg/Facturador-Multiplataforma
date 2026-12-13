@@ -1,17 +1,26 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'dart:convert';
 import 'modelos.dart';
+import 'db/base_datos.dart';
 
 abstract interface class Repositorio {
   List<Cliente> buscarClientes(String consulta);
   List<Producto> buscarProductos(String consulta);
   Future<void> guardarCliente(Cliente cliente);
   Future<void> guardarProducto(Producto producto);
+  Future<void> guardarVentaOffline(VentaNueva venta);
+  Future<int> contarVentasPendientes();
+  Future<void> intentarSincronizar();
 }
 
 class RepositorioMemoria implements Repositorio {
+  RepositorioMemoria({this.db, this.redActivada = false});
+  final AppDatabase? db;
+  bool redActivada;
   final DateTime fecha = DateTime.utc(2026, 12, 12);
+  final List<VentaNueva> ventasLocales = [];
   late final clientes = _clientes();
   late final productos = _productos();
 
@@ -127,6 +136,42 @@ class RepositorioMemoria implements Repositorio {
       productos.add(p);
     } else {
       productos[i] = p;
+    }
+  }
+
+  @override
+  Future<void> guardarVentaOffline(VentaNueva venta) async {
+    ventasLocales.removeWhere((item) => item.id == venta.id);
+    ventasLocales.add(venta);
+    final payload = jsonEncode(venta.toJson());
+    if (db != null) {
+      await db!.guardarVenta(
+        id: venta.id,
+        tipo: venta.tipo.name,
+        payload: payload,
+      );
+      await db!.encolar(
+        id: const Uuid().v4(),
+        ventaId: venta.id,
+        payload: payload,
+      );
+    }
+  }
+
+  @override
+  Future<int> contarVentasPendientes() async {
+    if (db != null) return db!.contarPendientes();
+    return ventasLocales.length;
+  }
+
+  @override
+  Future<void> intentarSincronizar() async {
+    if (!redActivada) return;
+    if (db != null) {
+      final pendientes = await db!.leerPendientes();
+      for (final item in pendientes) {
+        await db!.marcarSincronizada(item.ventaId);
+      }
     }
   }
 }

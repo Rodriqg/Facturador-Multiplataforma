@@ -92,14 +92,27 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
     var tipo = original?.tipoDocumento ?? TipoDocumento.DNI;
     var frecuente = original?.frecuente ?? false;
     final repo = ref.read(repositorioProvider);
-    await showDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => AlertDialog(
-          title: Text(original == null ? 'Nuevo cliente' : 'Editar cliente'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+        builder: (ctx, setModal) => SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.92,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  original == null ? 'Nuevo cliente' : 'Editar cliente',
+                  style: Theme.of(ctx).textTheme.titleLarge,
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
               children: [
                 DropdownButtonFormField<TipoDocumento>(
                   initialValue: tipo,
@@ -147,28 +160,41 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
                   contentPadding: EdgeInsets.zero,
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => _guardar(
-                ctx,
-                repo,
-                original,
-                tipo,
-                frecuente,
-                nombre,
-                documento,
-                direccion,
-                telefono,
+                  ),
+                ),
               ),
-              child: const Text('Guardar'),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancelar'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => _guardar(
+                          ctx,
+                          repo,
+                          original,
+                          tipo,
+                          frecuente,
+                          nombre,
+                          documento,
+                          direccion,
+                          telefono,
+                        ),
+                        child: const Text('Guardar'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

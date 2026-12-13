@@ -5,15 +5,33 @@ import 'package:go_router/go_router.dart';
 import 'features/clientes/clientes_page.dart';
 import 'features/inicio/inicio_page.dart';
 import 'features/productos/productos_page.dart';
+import 'features/ventas/nueva_venta_page.dart';
+import 'core/db/base_datos.dart';
+import 'core/repositorio.dart';
 import 'core/tema/tema.dart';
 
-void main() => runApp(const ProviderScope(child: FacturadorApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final db = await AppDatabase.abrir();
+  runApp(
+    ProviderScope(
+      overrides: [
+        repositorioProvider.overrideWithValue(RepositorioMemoria(db: db)),
+      ],
+      child: const FacturadorApp(),
+    ),
+  );
+}
 
 final router = GoRouter(
   routes: [
     GoRoute(path: '/', builder: (_, __) => const InicioPage()),
     GoRoute(path: '/clientes', builder: (_, __) => const ClientesPage()),
     GoRoute(path: '/productos', builder: (_, __) => const ProductosPage()),
+    GoRoute(
+      path: '/nueva-venta/:tipo',
+      builder: (_, estado) => NuevaVentaPage(tipo: estado.pathParameters['tipo']!),
+    ),
   ],
 );
 
