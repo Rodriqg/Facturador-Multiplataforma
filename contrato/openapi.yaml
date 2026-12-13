@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Facturador Vidriería API
-  version: 0.2.0
+  version: 0.2.2
   description: |
     Contrato entre `backend/` (Spring Boot) y `app/` (Flutter).
     Reglas de negocio y cálculo: ver `contrato/modelo-datos.md`.
@@ -63,6 +63,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaginaClientes' }
+        '400': { $ref: '#/components/responses/Invalido' }
     post:
       tags: [clientes]
       summary: Crea un cliente (idempotente por id)
@@ -131,6 +132,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaginaProductos' }
+        '400': { $ref: '#/components/responses/Invalido' }
     post:
       tags: [productos]
       summary: Crea un producto (idempotente por id)
@@ -225,6 +227,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaginaVentas' }
+        '400': { $ref: '#/components/responses/Invalido' }
     post:
       tags: [ventas]
       summary: Registra una venta (cotización, boleta o factura). Idempotente por id.
@@ -364,7 +367,7 @@ components:
     Page:
       name: page
       in: query
-      schema: { type: integer, minimum: 0, default: 0 }
+      schema: { type: integer, minimum: 0, maximum: 100000, default: 0 }
     Size:
       name: size
       in: query
@@ -462,7 +465,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         tipo_documento: { $ref: '#/components/schemas/TipoDocumento' }
-        numero_documento: { type: string, maxLength: 12 }
+        numero_documento: { type: [string, 'null'], maxLength: 12, description: 'null solo si tipo_documento = SIN_DOCUMENTO' }
         nombre: { type: string, maxLength: 200 }
         direccion: { type: [string, 'null'], maxLength: 250 }
         telefono: { type: [string, 'null'], maxLength: 15 }

@@ -23,7 +23,7 @@ Objetivo: comparar a Codex, Cursor, Gemini, Copilot (y Claude como referencia) *
 | entregable | agente | tipo | tiempo | interv. | rondas | bugs (crít/men) | contrato | reglas | tests | calidad | costo | notas |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | E0 | Claude | arquitectura | — | — | — | — | — | — | n/a | — | — | contrato v0 |
-| E1 | Codex | backend | | | | | | | | | | |
+| E1 | Codex (gpt-6-luna) | backend | ~2 h (2 rondas) | 3 (Docker, revisión, aviso Docker activo) | 2 | 2 crít. (reportó "verificado" con 1 test; dinero/tipos sin enums) + 2 reales hallados por sus tests en ronda 2 / 3 men. (código comprimido, mojibake, Boot 3.5) | 2 (detectó error real del contrato) | sí | 10/10 en verde, verificado por Claude | 2 (pom.xml sigue comprimido) | no visible | Ronda 1 floja y con reporte engañoso; ronda 2 excelente: diagnosticó Testcontainers vs Docker 29 por su cuenta |
 | E1b | Copilot | pruebas | | | | | | | | | | |
 | E2 | Cursor | móvil/UI | | | | | | | | | | |
-| E3 | Gemini | investigación | | | | | | | | | | |
+| E3 | Gemini (gemini-4-hydrogen-high, Antigravity) | investigación | ~40 min | 0 | 0 | 0 / 0 (pendiente verificar muestra de fuentes) | 3 (no tocó contrato; propuso cambios) | sí | n/a | 3 | **agotó cuota semanal** (~115 acciones, 49 búsquedas); no alcanzó a commitear | Informe muy completo, fuentes oficiales, marca "no confirmado"; verificó sus URLs por iniciativa propia |
