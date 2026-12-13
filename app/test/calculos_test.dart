@@ -55,12 +55,29 @@ void main() {
 
     final factura = calcularTotales(
       importesConIgv: [
-        for (var i = 0; i < 4; i++) Decimal.parse('155.00'),
-        for (var i = 0; i < 6; i++) Decimal.parse('190.00'),
+        Decimal.parse('620.00'),
+        Decimal.parse('1140.00'),
       ],
     );
     expect(factura.opGravada, Decimal.parse('1491.52'));
     expect(factura.igv, Decimal.parse('268.48'));
     expect(factura.total, Decimal.parse('1760.00'));
+  });
+
+  test('totales 1760 dependen del importe de cada item, no del total global', () {
+    final unaLinea = calcularTotales(
+      importesConIgv: [Decimal.parse('1760.00')],
+    );
+    final dosLineas = calcularTotales(
+      importesConIgv: [
+        Decimal.parse('1000.00'),
+        Decimal.parse('760.00'),
+      ],
+    );
+    for (final total in [unaLinea, dosLineas]) {
+      expect(total.opGravada, Decimal.parse('1491.53'));
+      expect(total.igv, Decimal.parse('268.47'));
+      expect(total.total, Decimal.parse('1760.00'));
+    }
   });
 }

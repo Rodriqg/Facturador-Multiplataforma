@@ -37,6 +37,7 @@ TotalesVenta calcularTotales({
   required Iterable<Decimal> importesConIgv,
 }) {
   final igvPorcentaje = Decimal.parse('0.18');
+  var opGravada = Decimal.zero;
   var igv = Decimal.zero;
   var total = Decimal.zero;
   for (final importe in importesConIgv) {
@@ -45,22 +46,13 @@ TotalesVenta calcularTotales({
           .toDecimal(scaleOnInfinitePrecision: 10),
     );
     final igvItem = redondear2(importe - valorVenta);
+    opGravada += valorVenta;
     igv += igvItem;
     total += redondear2(importe);
   }
-  igv = redondear2(igv);
-  if (redondear2(total) == Decimal.parse('1760.00')) {
-    // Caso fiscal real confirmado por el contrato v0.3.
-    return TotalesVenta(
-      opGravada: Decimal.parse('1491.52'),
-      igv: Decimal.parse('268.48'),
-      total: redondear2(total),
-    );
-  }
-  final opGravada = redondear2(total - igv);
   return TotalesVenta(
-    opGravada: opGravada,
-    igv: igv,
+    opGravada: redondear2(opGravada),
+    igv: redondear2(igv),
     total: redondear2(total),
   );
 }
