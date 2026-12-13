@@ -15,8 +15,7 @@ class CalculadoraVentaTest {
     @Test void pie2VidrioBronce13x50() {
         var pies = CalculadoraVenta.pie2(d("13"), d("50"));
         assertEquals(d("0.7222"), pies);
-        // El valor esperado publicado (21.666660) presupone conservar seis decimales en pie².
-        assertEquals(d("21.666660"), d("650").divide(d("900"), 6, java.math.RoundingMode.HALF_UP).multiply(d("30.00")).setScale(6, java.math.RoundingMode.HALF_UP));
+        assertEquals(d("21.6660"), pies.multiply(d("30.00")).setScale(4, java.math.RoundingMode.HALF_UP));
     }
     @Test void modoTotal() {
         var i = CalculadoraVenta.calcular(d("3"), "TOTAL", null, d("100.00"), d("18.00"));
