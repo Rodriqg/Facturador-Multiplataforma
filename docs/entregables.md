@@ -12,7 +12,10 @@ E3+E4 ─► E6  adaptador de emisión (entorno de pruebas)
 E4+E5+E6 ─► E7  integración real + PDF por WhatsApp
 ```
 
-Ola 1 (en paralelo): **E1, E1b, E2, E3**. Ninguno depende de otro.
+Ola 1 (en paralelo): **E1, E1b, E2, E3**. Ninguno depende de otro. ✅ cerrada.
+
+Ola 3 (en paralelo): **E4** (backend) y **E5** (app). No se tocan: uno vive en
+`backend/` y el otro en `app/`, y E5 trabaja contra el repositorio falso hasta E7.
 
 ---
 
@@ -65,6 +68,86 @@ Ola 1 (en paralelo): **E1, E1b, E2, E3**. Ninguno depende de otro.
 - [ ] `flutter analyze` sin errores; `flutter test` pasa (tests de modelos JSON, validación RUC/DNI y al menos un widget test por pantalla).
 - [ ] `flutter run` en un emulador Android muestra el flujo completo con datos falsos.
 - [ ] Capturas de pantalla en el PR.
+
+## E4 · Backend: ventas, numeración y auth — `Codex` — carpeta `backend/`
+
+**Depende de:** E1 (ya mezclado). Mismo stack y mismas convenciones que E1.
+
+**Alcance:**
+- `/auth/login` con JWT según `openapi.yaml`: devuelve `token`, `expira_en` y `usuario`.
+  Contraseñas con bcrypt. El resto de endpoints pasa a exigir `Authorization: Bearer`.
+  El secreto del JWT **por variable de entorno**, nunca en el repo; agrégalo a `.env.example`.
+- Migración Flyway `V2` con `venta`, `venta_item`, `cuota`, `serie` y `usuario`.
+- `/ventas` (POST y GET), `/ventas/vista-previa`, `/ventas/{id}`, `/ventas/{id}/convertir`
+  y `/ventas/{id}/anular`, **exactamente** como el contrato.
+- **Numeración**: el servidor asigna `serie` y `correlativo` al numerar, en la misma
+  transacción que crea la venta. Sin huecos y sin duplicados **bajo concurrencia**:
+  esto se prueba, no se asume (ver aceptación).
+- **Idempotencia**: la app genera el `id` de la venta. Reenviar el mismo `id` devuelve la
+  venta ya numerada, **no** crea otra ni consume otro correlativo.
+- **Cálculo de totales** según "Reglas de cálculo" de `modelo-datos.md` v0.3.
+  `BigDecimal` y `HALF_UP`; **nunca** `double`. `vista-previa` usa el mismo código que
+  el alta: si dan distinto, es un bug.
+- Máquina de estados de `venta` tal cual el contrato. `RECHAZADA` consume el correlativo.
+  Todavía **no** se envía nada a SUNAT: el estado llega hasta `NUMERADA` y la cola de
+  envío es una interfaz con implementación falsa (lo real es E6).
+- `FACTURA` exige cliente con `RUC`. `CREDITO` exige `cuotas` que sumen el `total`.
+- En `FACTURA`, el servidor agrega `CTA. DETRACC: <cuenta>` a `observacion` si está
+  configurada. **Ojo:** no es marcado formal de detracción y en v0 no lo será;
+  lee la sección "Fuera de v0" del contrato antes de tocar esto.
+
+**Fuera de alcance:** PDF y QR (`/ventas/{id}/pdf`), envío real a SUNAT, notas de crédito.
+
+**Aceptación:**
+- [ ] Los 5 casos de cálculo obligatorios de `modelo-datos.md` existen como tests y pasan,
+      **incluidos los dos reales** (boleta de 123.00 y factura de 1,760.00).
+- [ ] Un test de **concurrencia**: N hilos numerando a la vez sobre la misma serie no
+      producen huecos ni correlativos repetidos. Sin este test el entregable no se mezcla.
+- [ ] Un test de idempotencia: el mismo `id` enviado dos veces no consume dos correlativos.
+- [ ] `/ventas/vista-previa` y `/ventas` dan los mismos totales para la misma entrada.
+- [ ] Todo verde contra PostgreSQL real (Testcontainers), con la salida pegada en el PR.
+
+---
+
+## E5 · App: flujo "Nueva venta" y offline — `Cursor` — carpeta `app/`
+
+**Depende de:** E2 (ya mezclado). No esperes a E4: contra el repositorio falso.
+
+**Alcance:**
+- Flujo **Nueva venta** desde Inicio (boleta, factura y cotización): elegir cliente,
+  agregar ítems, ver totales, confirmar.
+- **Precio sugerido** para productos `POR_PIE2`, con la fórmula del contrato v0.3:
+  `pie2 = round4(ancho_cm × alto_cm / 900)`. **El divisor es 900, no 929.0304** — es la
+  convención del rubro y la diferencia es la merma del corte. Redondeo al `redondeo_paso`
+  del emisor: **hacia abajo si el cliente es frecuente, hacia arriba si es nuevo**.
+  Los dos casos de prueba del contrato (30×50 → 1.6667 y 13×50 → 0.7222) van como tests.
+- Dinero con el paquete `decimal`, `HALF_UP`, **nunca** `double`. La vista previa de
+  totales usa la misma regla que el servidor.
+- `SIN_DOCUMENTO` solo en boleta y solo hasta `total <= "700.00"`; desde ahí la app pide
+  documento. Pasado `"2000.00"`, un aviso de bancarización que **informa y no bloquea**.
+- **Offline con drift**: la venta se crea y se guarda local aunque no haya señal, con cola
+  de sincronización y reintentos. La app **nunca** se queda esperando al servidor.
+
+**Dos arreglos de `docs/pendientes-ui.md`, no opcionales:**
+- **Se puede retroceder.** Hoy Inicio usa `context.go()`, que reemplaza la pila: en Android
+  el botón de atrás **cierra la app**. Cambia a `context.push()` y deja un test que
+  compruebe que desde Clientes se vuelve a Inicio.
+- **El formulario de crear no va apretado en celular.** Pantalla completa en vez de hoja
+  modal cuando la pantalla es angosta, o una hoja de altura completa con el botón Guardar
+  siempre visible.
+
+**Fuera de alcance:** dashboard en Inicio, PDF, envío a SUNAT.
+
+**Aceptación:**
+- [ ] `flutter analyze` sin errores y `flutter test` en verde, con la salida pegada.
+- [ ] Tests del precio sugerido con los dos casos del contrato, y del redondeo
+      hacia abajo/arriba según si el cliente es frecuente.
+- [ ] Un test que apague la red y compruebe que la venta igual se guarda y queda encolada.
+- [ ] Un test de que desde Clientes se puede volver a Inicio.
+- [ ] Capturas del flujo completo. Si no levantas un emulador Android, **dilo**;
+      las de `flutter run -d windows` sirven si avisas que son de Windows.
+
+---
 
 ## E3 · Investigación SUNAT — `Gemini` — archivo `docs/investigacion/sunat-emision.md`
 
