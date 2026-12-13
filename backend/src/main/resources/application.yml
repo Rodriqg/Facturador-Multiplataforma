@@ -1,4 +1,6 @@
-﻿spring:
+spring:
+  jackson:
+    property-naming-strategy: SNAKE_CASE
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/facturador}
     username: ${DB_USER:facturador}

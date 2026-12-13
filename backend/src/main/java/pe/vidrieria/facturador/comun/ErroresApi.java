@@ -1,9 +1,71 @@
 package pe.vidrieria.facturador.comun;
-import org.springframework.http.*; import org.springframework.web.bind.annotation.*; import org.springframework.web.bind.MethodArgumentNotValidException; import java.util.*;
-@RestControllerAdvice public class ErroresApi {
- @ExceptionHandler(IllegalArgumentException.class) ResponseEntity<Map<String,Object>> bad(IllegalArgumentException e){return res(400,"Datos inv?lidos",e.getMessage(),"DATOS_INVALIDOS");}
- @ExceptionHandler(NoSuchElementException.class) ResponseEntity<Map<String,Object>> missing(NoSuchElementException e){return res(404,"No encontrado",e.getMessage(),"NO_ENCONTRADO");}
- @ExceptionHandler(ConflictoException.class) ResponseEntity<Map<String,Object>> conflict(ConflictoException e){return res(409,"Conflicto",e.getMessage(),"CONFLICTO");}
- @ExceptionHandler(MethodArgumentNotValidException.class) ResponseEntity<Map<String,Object>> validation(MethodArgumentNotValidException e){var es=e.getBindingResult().getFieldErrors().stream().map(x->Map.of("campo",x.getField(),"mensaje",Objects.toString(x.getDefaultMessage(),"Valor inv?lido"))).toList(); var b=new LinkedHashMap<String,Object>();b.put("title","Datos inv?lidos");b.put("status",400);b.put("codigo","DATOS_INVALIDOS");b.put("errores",es);return ResponseEntity.badRequest().contentType(MediaType.valueOf("application/problem+json")).body(b);}
- private ResponseEntity<Map<String,Object>> res(int s,String t,String d,String c){var b=new LinkedHashMap<String,Object>();b.put("title",t);b.put("status",s);b.put("detail",d);b.put("codigo",c);b.put("errores",List.of());return ResponseEntity.status(s).contentType(MediaType.valueOf("application/problem+json")).body(b);}
+
+import java.util.List;
+import java.util.NoSuchElementException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestControllerAdvice
+public class ErroresApi {
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<Problema> invalido(IllegalArgumentException excepcion) {
+        return respuesta(HttpStatus.BAD_REQUEST, "Datos inválidos", excepcion.getMessage(),
+            "DATOS_INVALIDOS", List.of());
+    }
+
+    @ExceptionHandler(NoSuchElementException.class)
+    ResponseEntity<Problema> noEncontrado(NoSuchElementException excepcion) {
+        return respuesta(HttpStatus.NOT_FOUND, "No encontrado", excepcion.getMessage(),
+            "NO_ENCONTRADO", List.of());
+    }
+
+    @ExceptionHandler(ConflictoException.class)
+    ResponseEntity<Problema> conflicto(ConflictoException excepcion) {
+        return respuesta(HttpStatus.CONFLICT, "Conflicto", excepcion.getMessage(),
+            "CONFLICTO", List.of());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<Problema> integridad(DataIntegrityViolationException excepcion) {
+        return respuesta(HttpStatus.CONFLICT, "Conflicto", "El dato ya está registrado",
+            "CONFLICTO", List.of());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<Problema> validacion(MethodArgumentNotValidException excepcion) {
+        List<Problema.ErrorCampo> errores = excepcion.getBindingResult().getFieldErrors().stream()
+            .map(error -> new Problema.ErrorCampo(error.getField(), error.getDefaultMessage()))
+            .toList();
+        return respuesta(HttpStatus.BAD_REQUEST, "Datos inválidos", "Revise los campos indicados",
+            "DATOS_INVALIDOS", errores);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<Problema> cuerpoInvalido(HttpMessageNotReadableException excepcion) {
+        return respuesta(HttpStatus.BAD_REQUEST, "Datos inválidos", "El cuerpo JSON no cumple el formato esperado",
+            "DATOS_INVALIDOS", List.of());
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Problema> estadoHttp(ResponseStatusException excepcion) {
+        HttpStatus estado = HttpStatus.valueOf(excepcion.getStatusCode().value());
+        return respuesta(estado, estado.getReasonPhrase(), excepcion.getReason(),
+            estado == HttpStatus.SERVICE_UNAVAILABLE ? "SERVICIO_NO_DISPONIBLE" : "ERROR_HTTP",
+            List.of());
+    }
+
+    private ResponseEntity<Problema> respuesta(HttpStatus estado, String titulo, String detalle,
+                                                String codigo, List<Problema.ErrorCampo> errores) {
+        Problema problema = new Problema(titulo, estado.value(), detalle, codigo, errores);
+        return ResponseEntity.status(estado)
+            .contentType(MediaType.valueOf("application/problem+json"))
+            .body(problema);
+    }
 }

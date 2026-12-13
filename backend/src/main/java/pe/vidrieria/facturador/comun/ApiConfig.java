@@ -1,3 +1,14 @@
 package pe.vidrieria.facturador.comun;
-import com.fasterxml.jackson.databind.*;import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;import com.fasterxml.jackson.databind.module.SimpleModule;import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;import org.springframework.context.annotation.*;import java.math.BigDecimal;
-@Configuration public class ApiConfig {@Bean Jackson2ObjectMapperBuilderCustomizer jsonSnakeCase(){return b->{b.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);SimpleModule m=new SimpleModule();m.addSerializer(BigDecimal.class,ToStringSerializer.instance);b.modules(m);};}}
+
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.PropertyNamingStrategies;
+
+@Configuration
+public class ApiConfig {
+    @Bean
+    JsonMapperBuilderCustomizer jsonSnakeCase() {
+        return builder -> builder.propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+    }
+}
