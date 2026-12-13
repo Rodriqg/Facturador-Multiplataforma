@@ -3,8 +3,12 @@ import uuid
 import pytest
 import requests
 
+from conftest import generar_ruc_valido
 
-def crear_cliente(base_url, headers, numero_documento="20481234567", nombre="Vidriería Prueba"):
+
+def crear_cliente(base_url, headers, numero_documento=None, nombre="Vidriería Prueba"):
+    if numero_documento is None:
+        numero_documento = generar_ruc_valido()
     payload = {
         "id": str(uuid.uuid4()),
         "tipo_documento": "RUC",
@@ -26,7 +30,7 @@ def crear_cliente(base_url, headers, numero_documento="20481234567", nombre="Vid
 def crear_producto(base_url, headers, nombre="Vidrio incoloro 4 mm"):
     payload = {
         "id": str(uuid.uuid4()),
-        "codigo": "VIC-4",
+        "codigo": f"VIC-{uuid.uuid4().hex[:8]}",
         "nombre": nombre,
         "tipo_precio": "POR_PIE2",
         "precio_con_igv": "118.00",
@@ -90,6 +94,19 @@ def test_busqueda_productos_mock(base_url, headers):
     assert isinstance(body["items"], list)
 
 
+def test_generador_ruc_valido(ruc_valido):
+    pesos = (5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
+    suma = sum(int(digito) * peso for digito, peso in zip(ruc_valido[:10], pesos))
+    digito = 11 - (suma % 11)
+    if digito == 10:
+        digito = 0
+    elif digito == 11:
+        digito = 1
+    assert len(ruc_valido) == 11
+    assert ruc_valido.isdigit()
+    assert int(ruc_valido[-1]) == digito
+
+
 @pytest.mark.backend_real
 def test_cliente_crear_leer_editar_desactivar(base_url, headers):
     creada = crear_cliente(base_url, headers)
@@ -149,24 +166,25 @@ def test_producto_crear_leer_editar_desactivar(base_url, headers):
 
 
 @pytest.mark.backend_real
-@pytest.mark.parametrize("numero", ["20481234568", "20123456789"])
-def test_ruc_con_digito_verificador_malo(base_url, headers, numero):
-    response = crear_cliente(base_url, headers, numero_documento=numero)
+def test_ruc_con_digito_verificador_malo(base_url, headers, ruc_valido):
+    ultimo = "0" if ruc_valido[-1] != "0" else "1"
+    numero_malo = f"{ruc_valido[:-1]}{ultimo}"
+    response = crear_cliente(base_url, headers, numero_documento=numero_malo)
     assert response.status_code == 400
 
 
 @pytest.mark.backend_real
-def test_ruc_con_digito_verificador_valido(base_url, headers):
-    response = crear_cliente(base_url, headers, numero_documento="20100113610")
+def test_ruc_con_digito_verificador_valido(base_url, headers, ruc_valido):
+    response = crear_cliente(base_url, headers, numero_documento=ruc_valido)
     assert response.status_code in (200, 201)
 
 
 @pytest.mark.backend_real
-def test_idempotencia_cliente(base_url, headers):
+def test_idempotencia_cliente(base_url, headers, dni_valido):
     payload = {
         "id": str(uuid.uuid4()),
         "tipo_documento": "DNI",
-        "numero_documento": "12345678",
+        "numero_documento": dni_valido,
         "nombre": "Cliente Idempotente",
     }
     primera = requests.post(f"{base_url}/clientes", json=payload, headers=headers, timeout=10)

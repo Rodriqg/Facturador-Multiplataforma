@@ -1,6 +1,35 @@
 import os
+import secrets
 
 import pytest
+
+
+def generar_ruc_valido():
+    """Genera un RUC válido y diferente para evitar duplicados entre corridas."""
+    pesos = (5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
+    primeros = "".join(str(secrets.randbelow(10)) for _ in range(10))
+    suma = sum(int(digito) * peso for digito, peso in zip(primeros, pesos))
+    digito = 11 - (suma % 11)
+    if digito == 10:
+        digito = 0
+    elif digito == 11:
+        digito = 1
+    return f"{primeros}{digito}"
+
+
+def generar_dni_valido():
+    """Genera un DNI sintético de 8 dígitos para pruebas aisladas."""
+    return "".join(str(secrets.randbelow(10)) for _ in range(8))
+
+
+@pytest.fixture
+def ruc_valido():
+    return generar_ruc_valido()
+
+
+@pytest.fixture
+def dni_valido():
+    return generar_dni_valido()
 
 
 def pytest_addoption(parser):

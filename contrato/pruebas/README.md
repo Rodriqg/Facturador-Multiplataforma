@@ -48,3 +48,4 @@ El backend real debe tener datos de prueba aislados y aplicar el contrato sin al
 - Crear → leer → editar → desactivar.
 - Idempotencia por `id`: mismo contenido `200`, contenido distinto `409`.
 - RUC con dígito verificador válido e incorrecto.
+- Los RUC válidos se generan por corrida con dígito verificador; no usan datos personales reales.
