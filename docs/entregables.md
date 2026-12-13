@@ -4,7 +4,7 @@
 E0 contrato + limpieza (Claude)                         ✅ base de todo
  ├─► E1  backend: clientes + productos       (Codex)    backend/
  ├─► E1b pruebas de contrato                 (Copilot)  contrato/pruebas/
- ├─► E2  app: base + clientes + productos    (Cursor)   app/
+ ├─► E2  app: base + clientes + productos    (Codex)    app/
  └─► E3  investigación SUNAT                 (Gemini)   docs/investigacion/
 E1 ─► E4  backend: ventas + numeración + auth
 E2 ─► E5  app: flujo "Nueva venta" + offline
@@ -48,7 +48,7 @@ Ola 1 (en paralelo): **E1, E1b, E2, E3**. Ninguno depende de otro.
 - [ ] `pytest` corre contra Prism sin errores de configuración (las pruebas que necesitan estado real pueden marcarse `@pytest.mark.backend_real` y saltarse en el mock).
 - [ ] Ningún archivo fuera de `contrato/pruebas/`.
 
-## E2 · App: base, clientes y productos — `Cursor` — carpeta `app/`
+## E2 · App: base, clientes y productos — `Codex` — carpeta `app/`
 
 **Stack:** Flutter estable, Android como objetivo principal. Riverpod (estado), go_router (navegación), dio (HTTP), drift (SQLite local), `decimal` (dinero), `uuid`. Estructura por funcionalidad: `lib/features/{inicio,clientes,productos}/`, `lib/core/{api,db,tema}/`.
 
