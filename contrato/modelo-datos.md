@@ -1,4 +1,4 @@
-# Modelo de datos y reglas de negocio — v0.3
+# Modelo de datos y reglas de negocio — v0.3.1
 
 > Fuente de verdad compartida por `backend/` y `app/`. Solo el `arquitecto` (Claude) la modifica.
 > Las reglas marcadas **[E3]** quedaron confirmadas por la investigación de normativa SUNAT
@@ -135,7 +135,7 @@ Casos de prueba obligatorios (ambos lados deben dar lo mismo):
 |---|---|---|
 | unitario simple | 3 × `"10.00"` | importe `30.00`, valor `25.42`, igv `4.58` |
 | pie² del corte | espejo 30×50 cm | `pie2 = 1.6667` (= 1500/900) |
-| pie² del corte (real) | vidrio bronce 4mm 13×50 cm | `pie2 = 0.7222` (= 650/900); con precio de pie `"30.00"` → `bruto = 21.666660` |
+| pie² del corte (real) | vidrio bronce 4mm 13×50 cm | `pie2 = 0.7222` (= 650/900); con precio de pie `"30.00"` → `bruto = 21.6660` (se multiplica el pie² **ya redondeado**) |
 | total | cantidad `3`, importe `"100.00"` | p.u. `33.333333`, valor `84.75`, igv `15.25` |
 | **boleta real** | 1 × `"110.00"` + 1 × `"13.00"` | op_gravada `104.24`, igv `18.76`, total `123.00` (igual a lo que emitió SUNAT) |
 | **factura real** | 4 × `"155.00"` + 6 × `"190.00"` | op_gravada `1491.52`, igv `268.48`, total `1760.00` (el portal dio `1760.04` por redondear el valor unitario) |

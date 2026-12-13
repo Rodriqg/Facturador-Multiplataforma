@@ -99,7 +99,7 @@ Ola 3 (en paralelo): **E4** (backend) y **E5** (app). No se tocan: uno vive en
 **Fuera de alcance:** PDF y QR (`/ventas/{id}/pdf`), envío real a SUNAT, notas de crédito.
 
 **Aceptación:**
-- [ ] Los 5 casos de cálculo obligatorios de `modelo-datos.md` existen como tests y pasan,
+- [ ] Los **6** casos de cálculo obligatorios de `modelo-datos.md` existen como tests y pasan,
       **incluidos los dos reales** (boleta de 123.00 y factura de 1,760.00).
 - [ ] Un test de **concurrencia**: N hilos numerando a la vez sobre la misma serie no
       producen huecos ni correlativos repetidos. Sin este test el entregable no se mezcla.
