@@ -19,7 +19,7 @@ class RepositorioMemoria implements Repositorio {
     _cliente(
       'Comercial Los Andes S.A.C.',
       TipoDocumento.RUC,
-      '20131312955',
+      '20612345679',
       '987654321',
       frecuente: true,
     ),

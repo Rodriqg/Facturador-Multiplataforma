@@ -9,6 +9,7 @@ void main() {
   });
   test('valida RUC y dígito verificador', () {
     expect(validarDocumento(TipoDocumento.RUC, '20100070970'), isNull);
+    expect(validarDocumento(TipoDocumento.RUC, '20612345679'), isNull);
     expect(validarDocumento(TipoDocumento.RUC, '20100070971'), isNotNull);
   });
   test('sin documento admite nombre libre sin número', () {
