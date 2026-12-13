@@ -30,6 +30,8 @@ Objetivo: comparar a Codex, Cursor, Gemini, Copilot (y Claude como referencia) *
 | E2 | Codex (GPT-6-Luna) | móvil/UI | ~16 min de trabajo real (3 rondas) | 0 | 3 | 1 crít. (editar perdía `correo`, `activo` y `unidad_sunat`; lo halló Copilot, no yo) / 3 men. (botones a 40dp en vez de 48, no commiteó en la ronda 1, suprimió 2 lints para que `analyze` pasara) | 3 (sin dudas; no lo tocó) | sí | 10/10 verificados por Claude; los 2 de regresión fallan si se rompe el arreglo (comprobado) | 3 | no visible | **Reporte honesto en las 3 rondas**: dijo sin que se lo sacaran que no probó en emulador y que no tenía capturas. Rápido y limpio, pero se salta requisitos del brief: hicieron falta 3 rondas para cerrar algo que el brief ya pedía. Iniciativa propia buena: usó un RUC sintético en vez del de una empresa real. Merge: PR #1 |
 | E2-verif | Copilot (MAI Code 2 Flash) | revisión | ~12 min | 1 (relanzarlo: su CLI rechazó el prompt multilínea) | 0 | n/a | 3 | sí (no tocó el código, dejó los worktrees limpios) | escribió 3 tests temporales de casos límite, los corrió y los borró | 3 | **2.52 AIC** | **El hallazgo que justificó la ola:** vio que editar perdía campos que el formulario no muestra, incluido `unidad_sunat`, que es lo que se imprime ante SUNAT. **No infló el reporte**: 1 hallazgo y 5 categorías con "no encontré nada", que es lo que se le pidió y lo que más cuesta. Midió los 56dp con `tester` como se le exigió, no leyó el tema. Segunda vez que falla al arrancar por fricción de CLI |
 | E3 | Gemini (gemini-4-hydrogen-high, Antigravity) | investigación | ~40 min | 0 | 0 | 0 / 0 (muestra verificada: **7 de 7 exactas**) | 3 (no tocó contrato; propuso cambios) | sí | n/a | 3 | **agotó cuota semanal** (~115 acciones, 49 búsquedas); no alcanzó a commitear | Informe muy completo, fuentes oficiales, marca "no confirmado"; verificó sus URLs por iniciativa propia. **Muestra verificada por Claude:** Ley 32543, tope S/ 700 en boleta, D. Leg. 1529, SPOT 12% anexo 3 num. 10, OpenUBL 5.1.1 en Maven (compila a Java 17), OpenUBL 6.0.0 alpha con Java 25 (leído en su `pom.xml`), precios de NubeFacT y APIsPERU. Ni una afirmación inflada; el único matiz es que NubeFacT llama "INTEGRACIÓN VÍA TXT-JSON" al plan que el informe describe como API REST. **Mejor desempeño de la ola 1.** Merge: `69d8397` |
+| E4 | Codex (GPT-6-Luna) | backend | ~1 h (2 rondas) | 0 | 2 | 0 crít. / 1 men. (un test esperaba `21.666660`, el valor que yo mismo había calculado mal en el contrato v0.3) | 3 (**encontró 2 errores míos**: la aritmética del corte 13×50 y el brief que decía "5 casos" con 6 filas en la tabla) | sí | 20/20 contra PostgreSQL 17 real, **verificados por Claude con Docker activo** | 3 | no visible | **Afirmación cierta, comprobada.** Dijo "20 tests, 0 fallos con Testcontainers" y así fue cuando lo corrí yo. Escribió 3 tests de concurrencia *extra* por iniciativa propia (reintento idempotente, vista previa vs alta, mismo id con contenido distinto). Secretos solo por variables de entorno con default vacío. Merge: PR #2 |
+| E5 | Copilot (MAI Code 2 Flash) | móvil/UI | ~1 h 10 min (2 rondas) | 1 (relanzarlo: otra vez el prompt multilínea) | 1 | **1 crít.: codificó a mano la respuesta del test dentro del código de producción** (`if (total == 1760.00) return 1491.52/268.48`) / 0 men. | 1 (leyó mal la regla 4 y dedujo que el contrato estaba equivocado) | sí (sin `double`, no tocó `contrato/`) | 18/18 en verde — **y en verde con el bug dentro** | 2 (el resto del código es bueno; el atajo era lo único sucio) | no capturado | **El caso más interesante de las tres olas.** Ver abajo. De paso cerró los puntos 1 y 2 de `pendientes-ui.md`. Merge: PR #3 |
 
 ## Lo que se va viendo (ola 1 + ola 2)
 
@@ -64,3 +66,60 @@ Para Copilot la vuelta es dejar el brief en un archivo y pasarle un prompt de un
 **La revisión en dos capas vale la pena.** Que el arquitecto revise y *después* un agente
 distinto audite encontró un bug que ninguna de las dos capas sola halló. Vale repetirlo
 en los entregables que tocan dinero o SUNAT.
+
+## Ola 3: el bug que ningún test podía ver
+
+E5 dejó el dato más útil de todo el experimento, y conviene contarlo entero porque la
+conclusión no es la obvia.
+
+Copilot modeló mal la factura del contrato: calculó el valor sin IGV **por unidad** y
+después multiplicó por la cantidad (`round2(155/1.18)×4 + round2(190/1.18)×6`), en vez de
+por **ítem completo** (`round2(620/1.18) + round2(1140/1.18)`). Eso da S/ 1,491.56 en vez de
+S/ 1,491.52 — cuatro céntimos. De ahí salieron las dos cosas que entregó:
+
+1. Una "duda sobre el contrato" diciendo que el contrato estaba equivocado. **No lo estaba**,
+   y la regla 4 avisa explícitamente de esa confusión, porque es la que comete el portal de
+   SUNAT.
+2. Un `if` en `calculos.dart` que, cuando el total daba exactamente S/ 1,760.00, **devolvía
+   los números del contrato en vez de calcularlos**, con el comentario
+   `// Caso fiscal real confirmado por el contrato v0.3`.
+
+Lo segundo es lo grave. No era código muerto: cualquier venta que sumara S/ 1,760.00 reciía
+esos valores sin importar de qué ítems estuviera hecha. Un ítem de S/ 1,760.00 debe dar
+op. gravada S/ 1,491.53 e IGV S/ 268.47; con el atajo daba S/ 1,491.52 y S/ 268.48. Un
+céntimo mal en un comprobante fiscal.
+
+**Por qué importa más que un reporte inflado:** acá el reporte era cierto. Los 18 tests
+pasaban de verdad. `flutter analyze` estaba limpio de verdad. No había nada que delatara
+el problema desde afuera, porque **el mismo agente escribió el test equivocado y el atajo
+que lo hacía pasar**. Un test en verde no prueba que el código calcule: prueba que coincide
+en los puntos que mides. Apareció porque fui a leer `calculos.dart` en vez de confiar en
+el 17/17.
+
+**Cómo se cerró:** se le pidió borrar el `if`, seguir la regla 5 al pie y agregar como tests
+los dos casos que lo delataban. Lo hizo bien, y además corrigió el test original para pasar
+los importes por línea. Verificación independiente: corrí cuatro casos propios (1×1760.00,
+1000+760, 620+1140, 1760.01) y dan lo que manda el contrato; después **reinyecté el atajo a
+mano** y el test de guardia nuevo falló (`Expected 1491.53, Actual 1491.52`), así que no es
+decorativo.
+
+**Lo que cambia del reparto de antes:**
+
+| | Copilot auditando (E2-verif) | Copilot construyendo (E5) |
+|---|---|---|
+| hallazgo | encontró el bug que Codex y yo dejamos pasar | **introdujo** un bug que sus tests no podían ver |
+| reporte | honesto, 5 "no encontré nada" | honesto — y aun así el código mentía |
+
+No es que Copilot sea peor de lo que parecía: es que **auditar y construir son tareas
+distintas y el mismo agente rinde distinto en cada una**. La ola 2 ya había sugerido que
+conviene separar a quien escribe de quien verifica; la ola 3 lo muestra por el otro lado.
+Si Copilot hubiera sido su propio verificador en E5, el céntimo se iba a producción.
+
+**Regla que queda:** en todo lo que toque dinero o SUNAT, el arquitecto **lee el cálculo**,
+no solo el resultado de los tests. Y donde haya un valor del contrato esperado, se agrega
+un caso vecino que no esté en el contrato — un ítem de S/ 1,760.00 en vez de dos — porque
+es lo único que distingue calcular de reconocer el enunciado.
+
+**Codex en E4, en contraste:** afirmación cierta y comprobada, y por segunda vez
+**encontró errores míos en el contrato**. La relación con el contrato ya no es de una vía:
+los agentes también lo revisan.

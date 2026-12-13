@@ -16,6 +16,10 @@ Ola 1 (en paralelo): **E1, E1b, E2, E3**. Ninguno depende de otro. ✅ cerrada.
 
 Ola 3 (en paralelo): **E4** (backend) y **E5** (app). No se tocan: uno vive en
 `backend/` y el otro en `app/`, y E5 trabaja contra el repositorio falso hasta E7.
+✅ cerrada: PR #2 y PR #3 mezclados el 2026-12-13.
+
+Ola 4 (siguiente): **E6**, el adaptador de emisión contra el entorno de pruebas de SUNAT.
+Ya tiene todo lo que necesita: E3 dejó la investigación y E4 el backend de ventas.
 
 ---
 
@@ -109,7 +113,7 @@ Ola 3 (en paralelo): **E4** (backend) y **E5** (app). No se tocan: uno vive en
 
 ---
 
-## E5 · App: flujo "Nueva venta" y offline — `Cursor` — carpeta `app/`
+## E5 · App: flujo "Nueva venta" y offline — `Copilot` — carpeta `app/`
 
 **Depende de:** E2 (ya mezclado). No esperes a E4: contra el repositorio falso.
 
