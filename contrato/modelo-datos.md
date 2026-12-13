@@ -35,7 +35,7 @@ Los datos reales de la tienda van en variables de entorno / semilla local, **no 
 |---|---|---|
 | `id` | uuid | |
 | `tipo_documento` | enum `DNI`(1) \| `RUC`(6) \| `CE`(4) \| `SIN_DOCUMENTO`(0) | catálogo 06 |
-| `numero_documento` | string | DNI 8 dígitos, RUC 11 dígitos (con dígito verificador), CE hasta 12. Único por `tipo_documento`. |
+| `numero_documento` | string? | `null` solo para `SIN_DOCUMENTO`. DNI 8 dígitos, RUC 11 dígitos (con dígito verificador), CE hasta 12. Único por `tipo_documento`. |
 | `nombre` | string(200) | nombre o razón social |
 | `direccion` | string(250)? | opcional; con RUC se autocompleta de la consulta |
 | `frecuente` | bool | cliente recurrente: el precio sugerido se redondea **hacia abajo**; nuevo: **hacia arriba** |
