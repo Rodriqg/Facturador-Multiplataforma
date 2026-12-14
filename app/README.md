@@ -1,17 +1,24 @@
-# facturador
+# Facturador Vidriería
 
-A new Flutter project.
+La app Flutter se conecta al backend HTTP definido en `../contrato/openapi.yaml`.
+Configura la URL al compilar con `--dart-define=API_URL=https://<dominio>/api/v1`.
+El valor de desarrollo por defecto usa un hostname HTTPS reservado y debe reemplazarse
+por el dominio configurado para el backend.
 
-## Getting Started
+```powershell
+flutter pub get
+flutter run --dart-define=API_URL=https://<dominio>/api/v1
+```
 
-This project is a starting point for a Flutter application.
+La primera vez se inicia sesión con el usuario creado en el backend. El JWT se guarda
+con `flutter_secure_storage`; al recibir un 401 la app borra la sesión y vuelve a pedir
+credenciales. La app puede abrirse sin conexión desde la pantalla de inicio de sesión;
+el catálogo sincronizado anteriormente queda disponible en caché local y las ventas
+siguen guardándose en la cola Drift para enviarse al recuperar señal.
 
-A few resources to get you started if this is your first Flutter project:
+Verificación local:
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```powershell
+flutter analyze
+flutter test
+```
