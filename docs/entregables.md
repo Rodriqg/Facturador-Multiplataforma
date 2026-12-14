@@ -760,3 +760,103 @@ seis hallazgos inventados vale menos que uno con cero reales.
 - Rama: `e11b-auditoria`. El informe va en `docs/investigacion/auditoria-e11a.md`.
 - Al terminar: push y **abrí el PR**.
 ```
+
+## Ola 10 — frontend. Copilot construye
+
+## E12 — Copilot — ver las ventas guardadas y recuperar su número
+
+**Rama:** `e12-historial-ventas`. Solo podés escribir en `app/`.
+
+### El problema, con lo que ya verifiqué
+
+Rodrigo vendió desde el celular y la app le dice **"La venta todavía no tiene número
+fiscal"**, así que no puede ver el PDF ni compartirlo por WhatsApp. Tampoco hay ninguna
+pantalla donde mirar las ventas ya hechas.
+
+**No gastes tiempo re-investigando esto: ya lo medí y el backend está sano.**
+
+- Pedí el PDF de la venta real contra el servidor: `HTTP 200, 2566 bytes,
+  application/pdf`. El endpoint funciona.
+- La venta en la base tiene `serie=B001`, `correlativo=1`, `fecha_emision=2026-12-14`,
+  `estado=NUMERADA`. El número existe.
+- El celular llega al backend: HTTP crudo desde el aparato devolvió `403` (pide token),
+  igual que desde la PC. Red, firewall e IP descartados.
+
+La causa está toda en la app, y es **un solo hueco con tres síntomas**:
+
+1. `VentasLocales` (drift) guarda `id, tipo, payload, estado, creadoEn`. **No guarda `serie`
+   ni `correlativo`.** El número solo vive en el objeto en memoria que se le pasa a
+   `/comprobante` justo después de vender.
+2. `ComprobantePage` guarda `widget.comprobante`, una foto inmutable. Si la venta quedó en
+   cola, volver a tocar "Ver comprobante" relee el mismo `null` para siempre.
+3. `intentarSincronizar()` se llama **una sola vez, al abrir la app** (`main.dart`, en
+   `_restaurarSesion`). No hay reintento ni botón.
+
+Y el mensaje miente: `descargarPdf` devuelve `sinNumero` en **dos** casos distintos — cuando
+el objeto local no tiene serie (y entonces ni le pregunta al servidor) y cuando el servidor
+responde 409. Se imprimen igual, así que no se puede saber cuál pasó.
+
+### Qué hay que hacer
+
+**1. Guardar el número.** Agregá `serie`, `correlativo` y el estado SUNAT a `VentasLocales`.
+Es un cambio de esquema: `schemaVersion` 1 → 2 **con migración**, no borrando la base. En el
+celular de Rodrigo hay datos reales; una migración destructiva le borra sus ventas.
+
+**2. Persistir la respuesta del POST.** `guardarVentaOffline` ya devuelve el comprobante del
+servidor con su serie (eso se arregló en E10), pero nadie lo guarda. Guardalo.
+
+**3. Pantalla nueva `/ventas`.** Lista de ventas con número, tipo, total, fecha y estado.
+Sale de la base local y se refresca con `GET /ventas` cuando hay red. El `Repositorio` no
+tiene método para eso todavía: agregalo a la interfaz, al `RepositorioHttp` y al
+`RepositorioMemoria`.
+
+- `GET /ventas` devuelve `PaginaVentas`: `{ items, total, page, size }`.
+- Cada `Venta` trae `serie`, `correlativo`, `numero_completo` ("B001-00000123"),
+  `fecha_emision`, `estado`, `total`, `sunat`. Todos los nulos son posibles: el contrato los
+  declara `[string, 'null']`.
+- La serialización es `snake_case`.
+
+**4. Que el comprobante se pueda recuperar.** `ComprobantePage` tiene que releer el estado
+real (`GET /ventas/{id}`) al abrirse, y tener un botón "Reintentar" que sincronice y
+actualice lo que muestra. Hoy una venta que quedó en cola no se recupera nunca.
+
+**5. Mensajes que no mientan.** Separá los dos casos: "todavía no se sincronizó" (el objeto
+local no tiene número) y lo que de verdad contestó el servidor. No los colapses en el mismo
+texto.
+
+**6. Entrada desde el inicio.** `InicioPage` solo ofrece Nueva venta, Clientes y Productos.
+Agregá el acceso a la lista. `contarVentasPendientes()` **ya está implementado y ninguna
+pantalla lo usa**: mostrá ese número, para que se vea cuándo hay algo en cola.
+
+### El test que importa
+
+Acá está el anclaje, y es lo que decide si este entregable sirve: **escribí un caso que solo
+pasa si el arreglo está de verdad.**
+
+> Una venta se crea sin red y queda en cola, sin número. Vuelve la red. Después de
+> sincronizar, la pantalla del comprobante **muestra su serie y su correlativo**, y el PDF
+> se puede pedir.
+
+Ese es el bug exacto que sufre Rodrigo. Si tu test pasa con el código viejo, no probó nada.
+Comprobalo vos: rompé tu propio arreglo a propósito, corré el test y confirmá que falla. En
+E9c hiciste justo eso y fue tu mejor entrega del proyecto.
+
+Lo digo porque en E5 y E7b entregaste tests que se veían bien y no medían nada, y las dos
+veces fue sobre plata. Acá no es plata, pero es lo mismo: un test que no puede fallar es
+peor que ninguno, porque da falsa confianza.
+
+### Reglas
+
+- Dinero en el paquete `decimal`, redondeo `HALF_UP`. **Nada de `double` ni `float`.**
+- Textos de interfaz y errores en **español**.
+- No toques `contrato/`, `backend/` ni `despliegue/`.
+- `flutter analyze` tiene que quedar limpio y **todos** los tests pasando, no solo los tuyos.
+- Si algo del contrato no cuadra, anotalo en "Dudas sobre el contrato" del PR. No lo cambies.
+
+### Ritual de git, que no es opcional
+
+```
+- Rama: `e12-historial-ventas`, exactamente así (en E9b la nombraste `Rodriqg/e9b` y hubo que rehacerla).
+- Al terminar: push y **abrí el PR** hacia `main` (en E9a dejaste el código probado sin abrir el PR, y eso no es entregar).
+- No hagas merge. Reviso yo.
+```
