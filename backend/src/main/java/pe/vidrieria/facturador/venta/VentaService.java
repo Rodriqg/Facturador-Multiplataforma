@@ -108,10 +108,17 @@ public class VentaService {
         },id));
         venta.put("cuotas",jdbc.query("select numero,monto,fecha_vencimiento,pagada_en from cuota where venta_id=? order by numero",(rs,n)->{var m=new java.util.LinkedHashMap<String,Object>();m.put("numero",rs.getInt(1));m.put("monto",rs.getBigDecimal(2).toPlainString());m.put("fecha_vencimiento",rs.getDate(3).toLocalDate());m.put("pagada_en",rs.getObject(4));return m;},id));
         venta.put("usar_direccion",jdbc.queryForObject("select usar_direccion from venta where id=?",String.class,id));
-        venta.put("sunat",null); venta.put("origen_cotizacion_id",jdbc.queryForObject("select origen_cotizacion_id from venta where id=?",UUID.class,id));
+        venta.put("sunat",sunat(id)); venta.put("origen_cotizacion_id",jdbc.queryForObject("select origen_cotizacion_id from venta where id=?",UUID.class,id));
         venta.put("creado_en",jdbc.queryForObject("select creado_en from venta where id=?",java.time.OffsetDateTime.class,id));
         venta.put("actualizado_en",jdbc.queryForObject("select actualizado_en from venta where id=?",java.time.OffsetDateTime.class,id));
         return venta;
+    }
+    private Map<String,Object> sunat(UUID ventaId) {
+        var respuestas=jdbc.query("select respuesta_codigo,respuesta_mensaje,hash,enviado_en from emision_documento where venta_id=? " +
+                "union all select r.respuesta_codigo,r.respuesta_mensaje,null::varchar,r.enviado_en from resumen_diario r " +
+                "join resumen_diario_venta rv on rv.resumen_id=r.id where rv.venta_id=? order by enviado_en desc nulls last limit 1",
+                (rs,n)->{var m=new java.util.LinkedHashMap<String,Object>();m.put("codigo",rs.getString(1));m.put("mensaje",rs.getString(2));m.put("hash",rs.getString(3));m.put("enviado_en",rs.getObject(4));return m;},ventaId,ventaId);
+        return respuestas.isEmpty()?null:respuestas.getFirst();
     }
     @Transactional public Map<String,Object> convertir(UUID origenId, UUID nuevoId, String tipo, UUID clienteId) {
         var origen=jdbc.query("select cliente_id,forma_pago,usar_direccion,observacion,estado from venta where id=? and tipo='COTIZACION'",(rs,n)->new Object[]{rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5)},origenId);

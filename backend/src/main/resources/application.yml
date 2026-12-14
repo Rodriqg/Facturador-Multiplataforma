@@ -23,3 +23,12 @@ facturador:
   igv-porcentaje: ${IGV_PORCENTAJE:18.00}
   redondeo-paso: ${REDONDEO_PASO:1.00}
   cuenta-detraccion: ${CUENTA_DETRACCION:}
+  emision-adapter: ${SUNAT_EMISION_ADAPTER:falsa}
+  sunat-endpoint: ${SUNAT_ENDPOINT:https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService}
+  sunat-ruc: ${SUNAT_RUC:}
+  sunat-razon-social: ${SUNAT_RAZON_SOCIAL:}
+  sunat-sol-usuario: ${SUNAT_SOL_USUARIO:MODDATOS}
+  sunat-sol-clave: ${SUNAT_SOL_CLAVE:MODDATOS}
+  sunat-certificado-ruta: ${SUNAT_CERTIFICADO_RUTA:}
+  sunat-certificado-clave: ${SUNAT_CERTIFICADO_CLAVE:}
+  resumen-hora: ${SUNAT_RESUMEN_HORA:23:00}
