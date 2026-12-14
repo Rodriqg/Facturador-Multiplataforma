@@ -1,0 +1,274 @@
+# Despliegue del backend
+
+Esta guía instala el backend, PostgreSQL y Caddy en una VPS de Oracle Cloud ARM64.
+El objetivo es exponer la API por HTTPS con un nombre DNS gratuito; no se debe
+publicar el backend por HTTP ni apuntar la app Android a una IP pelada.
+
+## Elección del nombre DNS
+
+**DuckDNS** sigue ofreciendo subdominios `*.duckdns.org` gratuitos y una API HTTPS
+para actualizar el registro A. La API permite indicar el dominio y el token sin
+publicar el token en esta configuración. Fuente oficial:
+https://www.duckdns.org/spec.jsp
+
+DuckDNS es suficiente para esta aplicación porque Oracle puede asignar una IP
+pública estable a la instancia y el propietario solo necesita actualizar el DNS si
+la IP cambia. Si el propietario ya dispone de un dominio propio, se puede usar ese
+dominio en lugar de DuckDNS.
+
+Nota actual: Let's Encrypt comenzó a emitir certificados para direcciones IP,
+incluidas las públicas, pero usa una emisión de corta duración. Para Android y una
+instancia que ya tiene un DNS dinámico, un subdominio sigue siendo la opción más
+simple y compatible.
+La fuente oficial registra la disponibilidad y el modelo de
+certificados cortos: https://letsencrypt.org/2025/07/01/issuing-our-first-ip-address-certificate.html
+
+## Archivos preparados
+
+- `despliegue/Dockerfile`: build Maven en Java 21 y runtime Java 21. Las imágenes
+  Maven, Temurin y Alpine se publican para múltiples arquitecturas, incluida ARM64.
+- `despliegue/docker-compose.yml`: PostgreSQL 17, backend y Caddy.
+- `despliegue/Caddyfile`: obtiene y renueva automáticamente el certificado TLS.
+- `despliegue/.env.example`: plantilla sin valores reales.
+
+## 1. Crear la instancia en Oracle
+
+En la consola de Oracle Cloud:
+
+1. Crear una instancia **Ampere A1** con una imagen Ubuntu o Oracle Linux.
+2. Seleccionar una forma flexible con 2 OCPUs y al menos 12 GB de RAM.
+3. Asignar una dirección IPv4 pública.
+4. Crear una clave SSH y guardar el archivo privado localmente.
+5. Conectar por SSH:
+
+```bash
+ssh -i /ruta/a/clave ubuntu@<IP_PUBLICA>
+```
+
+Oracle puede responder **Out of host capacity** al crear una instancia A1. Oracle
+indica que el problema puede ser temporal y recomienda cambiar de dominio de
+disponibilidad o reintentar; también puede seleccionar una cuenta Pay-as-you-go,
+pero las cuentas Always Free siguen usando los límites gratuitos. Fuente oficial:
+https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
+
+No cambie el tamaño, la región y el dominio de disponibilidad sin necesidad:
+registre qué combinación admite la instancia y reintente en ese mismo lugar.
+
+## 2. Instalar Docker
+
+Ubuntu:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo ${UBUNTU_CODENAME:-$VERSION_CODENAME}) stable" | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo usermod -aG docker "$USER"
+```
+
+Cerrar la sesión SSH y volver a entrar. Comprobar:
+
+```bash
+docker version
+docker compose version
+```
+
+Para Oracle Linux se debe usar el paquete Docker disponible en el repositorio del
+servidor o el método oficial de Oracle Linux. No mezcle repositorios de Ubuntu en
+Oracle Linux.
+
+## 3. Configurar DuckDNS
+
+1. Crear una cuenta en https://www.duckdns.org/
+2. Crear un subdominio, por ejemplo `facturador-vidrieria.duckdns.org`.
+3. Asociar el registro al valor de la IP pública de Oracle.
+
+Desde la VPS puede actualizarlo con:
+
+```bash
+curl -fsS "https://www.duckdns.org/update?domains=facturador-vidrieria&token=<DUCKDNS_TOKEN>&ip=<IP_PUBLICA>&verbose=true"
+```
+
+Reemplace ambos marcadores. El token no se escribe en ningún archivo del repositorio.
+Para mantener una IP actualizada, puede instalar un cron:
+
+```bash
+(crontab -l 2>/dev/null; echo '*/5 * * * * curl -fsS "https://www.duckdns.org/update?domains=facturador-vidrieria&token=<DUCKDNS_TOKEN>&verbose=true" >/dev/null') | crontab -
+```
+
+Verifique:
+
+```bash
+getent hosts facturador-vidrieria.duckdns.org
+```
+
+## 4. Abrir ambos firewalls de Oracle
+
+La primera capa es Oracle: abra TCP 80 y 443 en la Security List o NSG de la
+subred/instancia, con origen `0.0.0.0/0`. Oracle documenta Security Lists y Network
+Security Groups como firewalls virtuales del nivel de red:
+https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/securitylists.htm
+
+La segunda capa es el sistema operativo. En Ubuntu verificará `ufw`:
+
+```bash
+sudo ufw status
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw allow 443/udp
+sudo ufw allow OpenSSH
+sudo ufw enable
+sudo ufw status
+```
+
+En Oracle Linux, el firewall suele usar `firewalld`:
+
+```bash
+sudo firewall-cmd --permanent --add-port=80/tcp
+sudo firewall-cmd --permanent --add-port=443/tcp
+sudo firewall-cmd --permanent --add-port=443/udp
+sudo firewall-cmd --reload
+sudo firewall-cmd --list-all
+```
+
+Si el sistema usa `iptables` directamente, estos son los comandos mínimos:
+
+```bash
+sudo iptables -I INPUT 1 -p tcp --dport 80 -j ACCEPT
+sudo iptables -I INPUT 1 -p tcp --dport 443 -j ACCEPT
+sudo iptables -I INPUT 1 -p udp --dport 443 -j ACCEPT
+sudo iptables-save | sudo tee /etc/iptables/rules.v4 >/dev/null
+```
+
+Importante: abrir solo la Security List no modifica `ufw`, `firewalld` ni
+`iptables`. Deben configurarse ambas capas.
+
+## 5. Subir el proyecto
+
+Desde el repositorio local, copie únicamente el backend y la carpeta de despliegue:
+
+```bash
+scp -i /ruta/a/clave -r backend despliegue usuario@<IP_PUBLICA>:~/facturador/
+```
+
+En la VPS, cree la configuración:
+
+```bash
+cd ~/facturador
+cp despliegue/.env.example despliegue/.env
+mkdir -p despliegue/certificados
+chmod 600 despliegue/.env
+nano despliegue/.env
+```
+
+Complete al menos `DOMAIN`, `DB_PASSWORD`, `JWT_SECRET` y `ADMIN_PASSWORD`.
+Genere secretos en la VPS, no reutilice un ejemplo ni los guarde en Git:
+
+```bash
+openssl rand -base64 48
+openssl rand -base64 48
+```
+
+Si usa emisión directa a SUNAT, coloque el certificado privado fuera de Git:
+
+```text
+despliegue/certificados/certificado.p12
+```
+
+Luego configure `SUNAT_CERTIFICADO_RUTA=/run/certificados/certificado.p12` y
+`SUNAT_CERTIFICADO_CLAVE` en `despliegue/.env`. No suba ese archivo al repositorio.
+
+## 6. Levantar y verificar
+
+```bash
+cd ~/facturador
+docker compose --env-file despliegue/.env -f despliegue/docker-compose.yml up -d --build
+docker compose --env-file despliegue/.env -f despliegue/docker-compose.yml ps
+docker compose --env-file despliegue/.env -f despliegue/docker-compose.yml logs --tail=100 backend
+```
+
+Una prueba local del backend, desde la misma VPS, debe responder una autorización
+denegada o cualquier respuesta HTTP del servicio:
+
+```bash
+curl -i http://127.0.0.1:8080/api/v1/clientes
+```
+
+El backend no publica el puerto 8080 al exterior: Caddy lo publica por 80 y 443.
+Pruebe desde fuera:
+
+```bash
+curl -I https://facturador-vidrieria.duckdns.org
+```
+
+## 7. Comprobar persistencia
+
+Dentro de una prueba local se puede crear un registro válido por la API con JWT.
+Como mínimo, confirme que Docker conserva el volumen nombrado:
+
+```bash
+docker compose --env-file despliegue/.env -f despliegue/docker-compose.yml down
+docker compose --env-file despliegue/.env -f despliegue/docker-compose.yml up -d
+docker compose --env-file despliegue/.env -f despliegue/docker-compose.yml exec postgres \
+  psql -U facturador -d facturador -c '\dt'
+```
+
+Repita la consulta HTTP o REST y confirme que los datos siguen presentes. `down`
+sin `-v` conserva `postgres_data`; `down -v` sí elimina los datos.
+
+## Comandos ejecutados de verdad
+
+En esta máquina de desarrollo:
+
+```text
+docker version --format '{{.Server.Version}}'
+docker compose version
+```
+
+Se obtuvo Docker 29.9.3 y Docker Compose v5.7.0.
+
+El build Maven en Java 21 terminó con `BUILD SUCCESS` y creó la imagen
+`despliegue-backend:latest`. PostgreSQL quedó `healthy`. La aplicación inició,
+aplicó las cuatro migraciones Flyway y respondió en Tomcat por el puerto 8080.
+Caddy inició y devolvió `HTTP/1.1 403 Forbidden` al probar la ruta protegida
+`https://localhost/api/v1/clientes` con certificado local; esto confirma que el
+proxy llegó hasta el backend.
+
+Persistencia verificada:
+
+```text
+docker compose ... down
+docker compose ... up -d
+docker compose ... ps
+```
+
+PostgreSQL volvió a `healthy`, el backend volvió a `healthy` y una tabla de prueba
+contenía `persistido` después de recrear los contenedores:
+
+```text
+   valor
+------------
+ persistido
+(1 row)
+```
+
+## Mockeado
+
+- No se probó el certificado real de Let's Encrypt: esta máquina no tiene el dominio
+  público ni los puertos 80/443 abiertos.
+- No se probó una cuenta real de DuckDNS ni la resolución pública.
+- No se probó el firewall de una cuenta Oracle.
+- El adaptador SUNAT se mantiene falso por defecto.
+
+## No probado por falta de VPS
+
+- Crear una instancia A1 y verificar el cambio de la IP pública.
+- Obtener el certificado desde Let's Encrypt.
+- Crear NSG/Security List en Oracle.
+- Abrir `ufw`, `firewalld` o `iptables` en la instancia.
+- Verificar la API desde Internet por el dominio.

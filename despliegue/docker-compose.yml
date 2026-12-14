@@ -1,0 +1,81 @@
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-facturador}
+      POSTGRES_USER: ${DB_USER:-facturador}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-facturador} -d ${POSTGRES_DB:-facturador}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: ../despliegue/Dockerfile
+    restart: unless-stopped
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      PORT: 8080
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-facturador}
+      DB_USER: ${DB_USER:-facturador}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env}
+      JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-480}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Define ADMIN_PASSWORD en .env}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrador}
+      IGV_PORCENTAJE: ${IGV_PORCENTAJE:-18.00}
+      REDONDEO_PASO: ${REDONDEO_PASO:-1.00}
+      CUENTA_DETRACCION: ${CUENTA_DETRACCION:-}
+      SUNAT_EMISION_ADAPTER: ${SUNAT_EMISION_ADAPTER:-falsa}
+      SUNAT_ENDPOINT: ${SUNAT_ENDPOINT:-https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService}
+      SUNAT_RUC: ${SUNAT_RUC:-}
+      SUNAT_RAZON_SOCIAL: ${SUNAT_RAZON_SOCIAL:-}
+      SUNAT_NOMBRE_COMERCIAL: ${SUNAT_NOMBRE_COMERCIAL:-}
+      SUNAT_DIRECCION: ${SUNAT_DIRECCION:-}
+      SUNAT_UBIGEO: ${SUNAT_UBIGEO:-}
+      SUNAT_SOL_USUARIO: ${SUNAT_SOL_USUARIO:-MODDATOS}
+      SUNAT_SOL_CLAVE: ${SUNAT_SOL_CLAVE:-MODDATOS}
+      SUNAT_CERTIFICADO_RUTA: ${SUNAT_CERTIFICADO_RUTA:-}
+      SUNAT_CERTIFICADO_CLAVE: ${SUNAT_CERTIFICADO_CLAVE:-}
+      SUNAT_RESUMEN_HORA: ${SUNAT_RESUMEN_HORA:-23:00}
+      SUNAT_EMISION_POLLER_MS: ${SUNAT_EMISION_POLLER_MS:-30000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./certificados:/run/certificados:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl --silent --show-error --output /dev/null http://localhost:8080/api/v1/clientes"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
