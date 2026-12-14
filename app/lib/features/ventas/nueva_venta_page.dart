@@ -183,133 +183,200 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
     final alto = TextEditingController();
     final cantidad = TextEditingController(text: '1');
     final precio = TextEditingController(
-      text: producto.precioConIgv.toStringAsFixed(2),
+      text: producto.tipoPrecio == TipoPrecio.POR_PIE2
+          ? ''
+          : producto.precioConIgv.toStringAsFixed(2),
     );
-    Decimal? precioInicial;
-    if (producto.tipoPrecio == TipoPrecio.POR_PIE2) {
-      ancho.text = '30';
-      alto.text = '50';
-      precioInicial = precioSugeridoPie2(
-        anchoCm: Decimal.parse('30'),
-        altoCm: Decimal.parse('50'),
-        precioPie2: producto.precioConIgv,
-        redondeoPaso: Decimal.parse('1.00'),
-        clienteFrecuente: cliente?.frecuente ?? false,
-      );
-      precio.text = precioInicial.toStringAsFixed(2);
-    }
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            16 + MediaQuery.viewInsetsOf(ctx).bottom,
-          ),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(ctx).height * 0.92,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  producto.nombre,
-                  style: Theme.of(ctx).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        if (producto.tipoPrecio == TipoPrecio.POR_PIE2) ...[
+        builder: (ctx, setModal) {
+          Decimal? anchoDecimal;
+          Decimal? altoDecimal;
+          Decimal? pie2;
+          Decimal? sugerido;
+          Decimal? cantidadDecimal;
+          Decimal? precioActual;
+          Decimal totalActual = Decimal.zero;
+
+          if (producto.tipoPrecio == TipoPrecio.POR_PIE2) {
+            try {
+              final valor = Decimal.parse(ancho.text.replaceAll(',', '.'));
+              if (valor > Decimal.zero) anchoDecimal = valor;
+            } catch (_) {}
+            try {
+              final valor = Decimal.parse(alto.text.replaceAll(',', '.'));
+              if (valor > Decimal.zero) altoDecimal = valor;
+            } catch (_) {}
+            if (anchoDecimal != null && altoDecimal != null) {
+              pie2 = round4(anchoDecimal, altoDecimal);
+              sugerido = precioSugeridoPie2(
+                anchoCm: anchoDecimal,
+                altoCm: altoDecimal,
+                precioPie2: producto.precioConIgv,
+                redondeoPaso: Decimal.parse('1.00'),
+                clienteFrecuente: cliente?.frecuente ?? false,
+              );
+            }
+          }
+          try {
+            cantidadDecimal = Decimal.parse(cantidad.text.replaceAll(',', '.'));
+          } catch (_) {}
+          try {
+            precioActual = Decimal.parse(precio.text.replaceAll(',', '.'));
+          } catch (_) {}
+          if (cantidadDecimal != null &&
+              cantidadDecimal > Decimal.zero &&
+              precioActual != null) {
+            totalActual = redondear2(cantidadDecimal * precioActual);
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              16 + MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * 0.92,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    producto.nombre,
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                  if (producto.tipoPrecio == TipoPrecio.POR_PIE2) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Precio del pie²: S/ '
+                      '${producto.precioConIgv.toStringAsFixed(2)}',
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          if (producto.tipoPrecio == TipoPrecio.POR_PIE2) ...[
+                            TextField(
+                              controller: ancho,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Ancho (cm)',
+                              ),
+                              onChanged: (_) => setModal(() {}),
+                            ),
+                            TextField(
+                              controller: alto,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: 'Alto (cm)',
+                              ),
+                              onChanged: (_) => setModal(() {}),
+                            ),
+                            if (pie2 != null)
+                              Text('Pie²: ${pie2.toStringAsFixed(4)}'),
+                            if (sugerido != null) ...[
+                              Text(
+                                'Precio sugerido: S/ '
+                                '${sugerido.toStringAsFixed(2)}',
+                              ),
+                              TextButton(
+                                onPressed: () => setModal(
+                                  () => precio.text = sugerido!.toStringAsFixed(
+                                    2,
+                                  ),
+                                ),
+                                child: const Text('Usar sugerido'),
+                              ),
+                            ],
+                            Text('Total: S/ ${totalActual.toStringAsFixed(2)}'),
+                          ],
                           TextField(
-                            controller: ancho,
+                            controller: cantidad,
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'Ancho (cm)',
+                              labelText: 'Cantidad',
                             ),
                             onChanged: (_) => setModal(() {}),
                           ),
                           TextField(
-                            controller: alto,
+                            controller: precio,
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'Alto (cm)',
+                              labelText: 'Precio unitario con IGV (S/)',
                             ),
                             onChanged: (_) => setModal(() {}),
                           ),
+                          if (producto.tipoPrecio == TipoPrecio.POR_UNIDAD)
+                            Text('Total: S/ ${totalActual.toStringAsFixed(2)}'),
                         ],
-                        TextField(
-                          controller: cantidad,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Cantidad',
-                          ),
-                        ),
-                        TextField(
-                          controller: precio,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Precio unitario con IGV (S/)',
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                FilledButton(
-                  onPressed: () {
-                    try {
-                      final cantidadValor = Decimal.parse(
-                        cantidad.text.replaceAll(',', '.'),
-                      );
-                      final precioValor = Decimal.parse(
-                        precio.text.replaceAll(',', '.'),
-                      );
-                      final item = VentaItemNueva(
-                        productoId: producto.id,
-                        descripcion: producto.nombre,
-                        unidadSunat: producto.unidadSunat,
-                        anchoCm: producto.tipoPrecio == TipoPrecio.POR_PIE2
-                            ? Decimal.parse(ancho.text.replaceAll(',', '.'))
-                            : null,
-                        altoCm: producto.tipoPrecio == TipoPrecio.POR_PIE2
-                            ? Decimal.parse(alto.text.replaceAll(',', '.'))
-                            : null,
-                        cantidad: cantidadValor,
-                        modoPrecio: ModoPrecio.UNITARIO,
-                        precioUnitarioConIgv: precioValor,
-                        importeConIgv: redondear2(cantidadValor * precioValor),
-                      );
-                      setState(() => items.add(item));
-                      Navigator.pop(ctx);
-                    } catch (_) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Revisa cantidad y precio.'),
-                        ),
-                      );
-                    }
-                  },
-                  child: const Text('Agregar ítem'),
-                ),
-              ],
+                  FilledButton(
+                    onPressed: () {
+                      try {
+                        final cantidadValor = Decimal.parse(
+                          cantidad.text.replaceAll(',', '.'),
+                        );
+                        final precioValor = Decimal.parse(
+                          precio.text.replaceAll(',', '.'),
+                        );
+                        final item = VentaItemNueva(
+                          productoId: producto.id,
+                          descripcion: producto.nombre,
+                          unidadSunat: producto.unidadSunat,
+                          anchoCm: producto.tipoPrecio == TipoPrecio.POR_PIE2
+                              ? Decimal.parse(ancho.text.replaceAll(',', '.'))
+                              : null,
+                          altoCm: producto.tipoPrecio == TipoPrecio.POR_PIE2
+                              ? Decimal.parse(alto.text.replaceAll(',', '.'))
+                              : null,
+                          cantidad: cantidadValor,
+                          modoPrecio: ModoPrecio.UNITARIO,
+                          precioUnitarioConIgv: precioValor,
+                          importeConIgv: redondear2(
+                            cantidadValor * precioValor,
+                          ),
+                        );
+                        setState(() => items.add(item));
+                        Navigator.pop(ctx);
+                      } catch (_) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Revisa cantidad y precio.'),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Agregar ítem'),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
+    ancho.dispose();
+    alto.dispose();
+    cantidad.dispose();
+    precio.dispose();
   }
 
   @override
