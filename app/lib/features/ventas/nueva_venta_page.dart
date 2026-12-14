@@ -18,6 +18,7 @@ class NuevaVentaPage extends ConsumerStatefulWidget {
 class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
   final buscadorCliente = TextEditingController();
   final buscadorProducto = TextEditingController();
+  final numeroCuotasController = TextEditingController(text: '3');
   Cliente? cliente;
   final items = <VentaItemNueva>[];
   final cantidades = <String, Decimal>{};
@@ -39,6 +40,7 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
   void dispose() {
     buscadorCliente.dispose();
     buscadorProducto.dispose();
+    numeroCuotasController.dispose();
     super.dispose();
   }
 
@@ -82,21 +84,6 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
       ).showSnackBar(const SnackBar(content: Text('Agrega al menos un ítem.')));
       return;
     }
-    // El contrato exige cuotas cuando la forma de pago es CRÉDITO, y todavía
-    // no hay pantalla para cargarlas. Hasta que exista, se avisa en vez de
-    // mandar una venta que el servidor va a rechazar.
-    if (formaPago == FormaPago.CREDITO) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'El crédito exige cuotas y todavía no se pueden cargar. '
-            'Usá Contado por ahora.',
-          ),
-          duration: Duration(seconds: 5),
-        ),
-      );
-      return;
-    }
     if (tipo == TipoVenta.BOLETA &&
         cliente!.tipoDocumento == TipoDocumento.SIN_DOCUMENTO &&
         totales.total > Decimal.parse('700.00')) {
@@ -125,12 +112,28 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
         ),
       );
     }
+    final cantidadCuotas = formaPago == FormaPago.CREDITO
+        ? (int.tryParse(numeroCuotasController.text) ?? 1).clamp(1, 120)
+        : 0;
+    final montosCuotas = formaPago == FormaPago.CREDITO
+        ? repartirMontosCuotas(totales.total, cantidadCuotas)
+        : const <Decimal>[];
+    final fechaBase = DateTime.now();
+    final cuotas = [
+      for (var i = 0; i < montosCuotas.length; i++)
+        Cuota(
+          numero: i + 1,
+          monto: montosCuotas[i],
+          fechaVencimiento: _sumarMeses(fechaBase, i + 1),
+        ),
+    ];
     final venta = VentaNueva(
       id: const Uuid().v4(),
       tipo: tipo,
       clienteId: cliente!.id,
       formaPago: formaPago,
       items: items,
+      cuotas: cuotas,
       usarDireccion: cliente!.direccion == null ? 'EMISOR' : 'CLIENTE',
       creadoOfflineEn: DateTime.now().toUtc(),
     );
@@ -162,6 +165,16 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
         total: totales.total,
         estado: EstadoComprobante.EN_COLA,
       ),
+    );
+  }
+
+  DateTime _sumarMeses(DateTime fecha, int meses) {
+    final primerDia = DateTime(fecha.year, fecha.month + meses, 1);
+    final ultimoDia = DateTime(primerDia.year, primerDia.month + 1, 0).day;
+    return DateTime(
+      primerDia.year,
+      primerDia.month,
+      fecha.day > ultimoDia ? ultimoDia : fecha.day,
     );
   }
 
@@ -391,6 +404,29 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
             ],
             onChanged: (valor) => setState(() => formaPago = valor!),
           ),
+          if (formaPago == FormaPago.CREDITO) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: numeroCuotasController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Número de cuotas',
+                helperText: 'Mínimo 1, máximo 120',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            for (var i = 0;
+                i < (int.tryParse(numeroCuotasController.text) ?? 1).clamp(1, 120);
+                i++)
+              ListTile(
+                dense: true,
+                title: Text('Cuota ${i + 1}'),
+                trailing: Text(
+                  'S/ ${repartirMontosCuotas(total.total, (int.tryParse(numeroCuotasController.text) ?? 1).clamp(1, 120))[i].toStringAsFixed(2)}',
+                ),
+              ),
+            Text('Suma de cuotas: S/ ${total.total.toStringAsFixed(2)}'),
+          ],
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _confirmar,
