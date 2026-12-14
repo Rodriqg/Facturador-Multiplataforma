@@ -71,6 +71,10 @@ en los entregables que tocan dinero o SUNAT.
 | E7a | Codex (GPT-6-Luna) | backend/SUNAT | ~1 h 40 min (**1 ronda**) | 0 | **0** | 0 / 0 | 3 (marcó su propio desvío: agregó `estado` y **no** tocó el contrato) | sí | 40/40 verificados por Claude, **y la emisión real reproducida por el arquitecto con otro correlativo** | 3 | no visible | **El primer entregable que no necesitó ronda 2.** Llegó a SUNAT de verdad. Ver abajo. Merge: PR #6 |
 | E8a | Codex (GPT-6-Luna) | app/HTTP | ~35 min (**1 ronda**) | 0 | **0** | 0 / 0 | 3 (levantó un hueco real del contrato) | sí (`Decimal.parse(... as String)`, cero `double`) | 27/27 verificados; **falsifiqué el test del dinero** y lo probé contra el backend real | 3 | no visible | Declaró que **no** lo había probado contra Docker ni emulador: cierto y útil. Merge: PR #8 |
 | E8b | Copilot (MAI Code 2 Flash) | despliegue | ~10 min (**1 ronda**) | 0 | **0** | 0 / 0 | 3 | n/c | compose levantado por mí: los tres sanos, persistencia probada | 3 | no capturado | **Su primera entrega en una ronda.** Y me corrigió un dato del brief. Ver abajo. Merge: PR #7 |
+| E9a | Codex (GPT-6-Luna) | app/cola | **1 ronda** | 0 | 0 | 0 / 0 | 3 | sí | test de dos ventas (422 y 201) falsificado por mí | 3 | padre | Reusó el patrón del poller de la ola 4, como le pedí. PR #10 |
+| E9b | Codex (GPT-6-Luna) | app/cuotas | **1 ronda** | 0 | 0 | 0 / 0 | 3 | sí (`Decimal`, la última cuota absorbe el resto) | mis propios casos: 0.01 en 3, 0.03 en 2, 999.99 en 6, todos exactos | 3 | padre | Sacó solo el aviso temporal que yo había puesto. PR #11 |
+| E9c | Copilot (MAI Code 2 Flash) | app/UI | **1 ronda** | 0 | 0 | 0 / 0 | 3 | n/c | **test genuino a la primera**: `testWidgets` con `tap` y `enterText` reales | 3 | padre | Ver abajo: cambió el patrón. PR #9 |
+| E9d | Copilot (MAI Code 2 Flash) | app/UI | **1 ronda** | 0 | 0 | 0 crít. / 1 (abrió el PR contra `e9b-cuotas`, no contra `main`) | 3 | sí (cero `double`) | test por UI; falsificado cambiando el divisor a 929 | 3 | padre | PR #12, que hubo que re-mezclar |
 
 ## Ola 3: el bug que ningún test podía ver
 
@@ -364,3 +368,69 @@ las demás) y Grok agotó su cuota al arrancar. E8b terminó en Copilot **por de
 
 Para un proyecto cuyo objetivo es comparar modelos, eso es un límite del método que conviene
 tener escrito: la muestra no la elige uno del todo.
+
+## Ola 7: la primera con agente padre, y Copilot cambió de patrón
+
+Primera ola con la estructura que pidió el dueño: **una capa por vez, con un agente padre
+por capa**. Claude de padre en `app/`, Codex y Copilot de trabajadores. **Los cuatro
+entregables entraron en una sola ronda.**
+
+### Lo importante: Copilot entregó tests genuinos, las dos veces
+
+Es el cambio más significativo medido hasta ahora. En E5 dejó un `if` que reconocía el total
+esperado; en E7b cubrió el mismo criterio con un test hueco **dos rondas seguidas**. En la
+ola 7, sus dos entregables pasaron la prueba de romper el arreglo:
+
+| | qué rompí | qué pasó |
+|---|---|---|
+| E9c | `errorText: null` en los campos | `Found 0 widgets with text "El DNI debe tener 8 dígitos."` → falló |
+| E9d | divisor 900 → 929 | `Found 0 widgets with text containing 1.6667` → falló |
+
+Los dos tests **manejan la interfaz de verdad** (`pumpWidget`, `tap`, `enterText`), no llaman
+funciones sueltas. E9c incluso afirma que **no** aparezca un `SnackBar`, que era justo el
+bug.
+
+**Tres explicaciones posibles, y no sé separarlas:**
+
+1. El brief le dio la receta concreta, que es lo único que le funcionó en la ronda 3 de E7b.
+2. Los criterios eran **comprobables a ojo** ("el error se ve en el campo", "el pie² cambia
+   mientras tipeás"), como el "`docker compose up` tiene que levantar" de E8b, donde también
+   entregó en una ronda.
+3. Había un **agente padre** revisando antes que yo.
+
+La (2) es la que más veces se repitió: **cuando el criterio no se puede fingir, no lo finge.**
+Vale como hipótesis de trabajo para repartir, no como conclusión.
+
+### Lo que la estructura de padre cambió, y lo que no
+
+**Lo que cambió:** llegué a revisar cuatro entregables sin haber leído una sola línea mientras
+se escribían. Me llegó un resultado, no un diff en curso.
+
+**Lo que no:** el padre **no detectó que E9d abrió su PR contra `e9b-cuotas` en vez de
+`main`**. Lo mezclé creyendo que iba a `main`, `gh` dijo MERGED, y E9d no estaba. Lo
+descubrí porque verifiqué que los archivos existieran en vez de confiar en el estado del PR.
+
+Eso es un límite de la delegación que conviene anotar: **el padre revisa el contenido, no la
+topología de las ramas.** Para la próxima, el brief del padre tiene que pedir explícitamente
+que verifique `baseRefName == main` en cada PR antes de entregarlos.
+
+### De dónde salieron los cuatro problemas
+
+Ninguno de los tests. Los cuatro salieron de **que el dueño usara la app en su celular contra
+el backend real**. Con los cuatro adentro: `analyze` limpio y **27/27 en verde**.
+
+Es la tercera vez en este proyecto que lo que falla es lo que nadie pidió — y la primera en
+que lo encontró el dueño y no yo. La conclusión para el método es incómoda y vale escribirla:
+**revisar agentes con más rigor no sustituye usar el producto.**
+
+### Mis errores de medición de esta ola
+
+| qué creí | de qué señal | qué pasaba |
+|---|---|---|
+| "E9c borró el trabajo de E9a y E9b" | `git diff main..origin/e9c` | rama vieja, anterior a esos merges — **segunda vez con este mismo error** |
+| "E9d no trae tests" | un `grep` con ruta relativa | estaba corriendo desde `app/`, el patrón no matcheaba |
+| "los cuatro están en main, 36/36" | que `gh` dijera MERGED | E9d había ido a otra rama |
+
+La del medio y la última las corregí antes de escribir nada en un PR. La primera ya me había
+pasado en la ola 6 con E8b, así que **va a `docs/estado.md` como trampa del entorno**, no como
+anécdota.
