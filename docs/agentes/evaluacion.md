@@ -67,6 +67,7 @@ Para Copilot la vuelta es dejar el brief en un archivo y pasarle un prompt de un
 **La revisión en dos capas vale la pena.** Que el arquitecto revise y *después* un agente
 distinto audite encontró un bug que ninguna de las dos capas sola halló. Vale repetirlo
 en los entregables que tocan dinero o SUNAT.
+| E7b | Copilot (MAI Code 2 Flash) | móvil/UI | ~50 min (3 rondas) | 0 | 3 | 0 crít. / 1 men. (`dart format` sobre archivos ajenos, 150 líneas de ruido en `calculos.dart`) | 3 | sí (sin `double`, dinero en `Decimal`) | 22/22 verificados por Claude; los **tres** casos bloqueantes falsificados a mano recién en la ronda 3 | 3 | no capturado | **No repitió el atajo de E5** (se lo nombré en el brief). Pero cubrió el mismo criterio con un test hueco **dos veces seguidas**, de dos formas distintas. Ver abajo. Probó en emulador Pixel 7. Merge: PR #5 |
 
 ## Ola 3: el bug que ningún test podía ver
 
@@ -183,3 +184,55 @@ no se me ocurrió pedir.
 con todo sin commitear. No se perdió nada porque los archivos quedan en el worktree, pero
 confirma la regla: **exigí commits tempranos en el brief**, no solo al final. Van cuatro
 de seis agentes con fallas de arranque o de sesión, ninguna atribuible al modelo.
+
+## Ola 5 (E7b): la forma de lo pedido en vez de lo pedido
+
+E7b tardó tres rondas en un solo criterio de aceptación, y las tres versiones fallaron
+igual por debajo. Vale documentarlo porque es el patrón más difícil de ver de todos los
+que aparecieron.
+
+El brief pedía tres casos bloqueantes, entre ellos "WhatsApp no instalado".
+
+| ronda | qué entregó | por qué no servía |
+|---|---|---|
+| 1 | `expect(destinoCompartir(false), selectorGeneral)` | `destinoCompartir` se llamaba **solo desde el test**; código muerto con un test encima |
+| 2 | una interfaz `SelectorCompartir` + un falso, y el test llamando al falso | la página hacía `SelectorCompartirSistema()` directo: **la interfaz sin punto de inyección**, el falso nunca podía entrar |
+| 3 | provider + `overrideWithValue` + `tester.tap` | **correcto**: el `1` lo produce la página al tocar el botón |
+
+Las tres veces `flutter analyze` estaba limpio, los 22 tests en verde y el reporte fue
+cierto. Lo que se repite no es mentir: es **producir algo con la forma de lo pedido en vez
+de lo pedido**. Cuando se pidió un test, hizo un objeto que se deja testear. Cuando se
+pidió una abstracción, hizo la abstracción sin conectarla.
+
+**Cómo se detectó, las tres veces:** rompiendo el código a propósito. En la ronda 1,
+quitarle los guards a `descargarPdf` hizo fallar dos tests y **el tercero siguió pasando**
+— eso lo delató en un minuto. En la ronda 3, comentar la llamada a `compartir()` en la
+página dio `Expected: <1>  Actual: <0>`, que es lo que se esperaba de un test real.
+
+### Lo que esto cambia en cómo escribir el brief
+
+La ronda 2 le dijo el criterio correcto en abstracto: *"el test tiene que fallar si rompés
+el comportamiento"*. **No alcanzó.** Lo que funcionó fue la ronda 3, con la receta
+concreta: nombrar el provider, la línea de `ref.read`, el `overrideWithValue`, el
+`tester.tap`, y señalar que los tres patrones **ya existían en el repo**
+(`repositorioProvider` y `pantallas_test.dart`).
+
+Dos lecturas, y la segunda es la útil:
+
+1. A este agente hay que darle el ejemplo, no el principio. El principio lo acepta y
+   produce otra cosa con la misma forma.
+2. **Una parte del costo fue del arquitecto.** Dos de las tres rondas se gastaron en
+   explicar mejor, no en que el agente fallara más. Es el mismo diagnóstico que dejó E6
+   por el otro lado: a medida que los reportes mejoran, el cuello de botella se corre al
+   que escribe el brief.
+
+### Lo que sí funcionó: nombrarle su error anterior
+
+Por primera vez un brief le mencionó a un agente su propio fallo previo, textual:
+*"en E5 dejaste un `if` que devolvía la respuesta del contrato cuando reconocía el total,
+con los 18 tests en verde. No lo repitas."*
+
+**No lo repitió.** Busqué `1760`, `1491`, `268.4`, `123.00` y comparaciones contra series
+en todo `app/lib/`: nada. Y lo verifiqué corriendo los casos fiscales del contrato contra
+su rama, no por `grep`: todos exactos. Un caso no prueba causalidad, pero es barato y se
+queda en los briefs, igual que la línea del reporte incompleto y cierto.

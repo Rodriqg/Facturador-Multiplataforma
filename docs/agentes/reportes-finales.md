@@ -68,3 +68,15 @@ E6 completado en la rama `e6-emision`, commit `e71add1`. Abrí el [PR #4 hacia `
 
 El PR documenta también que el límite de 500 se cita desde un anexo **OSE**, con ese matiz de alcance. SUNAT confirma las credenciales y el [endpoint beta](https://orientacion.sunat.gob.pe/12-pautas-servicio-beta); la fuente del límite es el [anexo de bloques de 500](https://www.sunat.gob.pe/legislacion/superin/2018/anexoC-113-2018.pdf#page=3).
 ```
+
+## e7b-whatsapp — copilot
+
+```text
+Corregido y publicado.
+
+- Commit: `0c3d0af`
+- PR #5 actualizado
+- `flutter analyze`: sin hallazgos
+- `flutter test`: 22 pruebas verdes
+- Mutación del compartido: falló como debía con 0 llamadas.
+```
