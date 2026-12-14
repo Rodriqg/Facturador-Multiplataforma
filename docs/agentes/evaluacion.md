@@ -707,3 +707,63 @@ Y la prueba de romper la validó **SUNAT, no nuestro test**: al quitar la inyecc
 Falta el número de la ola 9 para cerrar la comparación. Es la ola donde yo no escribí nada
 de código: si sale más barata que las otras dos, la forma de Rodrigo gana por datos y no por
 intuición.
+
+## Ola 10 (E12): Copilot construyendo UI, con el anclaje del test puesto a prueba
+
+| entregable | agente | rondas | resultado |
+|---|---|---|---|
+| E12 historial de ventas + recuperar el número | Copilot | 2 | mezclado, 6.3 AIC en la ronda 1 |
+
+### Lo que cumplió a la primera
+
+Las seis cosas del brief, el alcance (todo en `app/`), `analyze` limpio, 44/44, y el ritual de
+git por tercera vez seguida. La migración de drift salió **no destructiva sin que hubiera que
+corregirla**: `addColumn` guardado por `desde < 2`, columnas nulables. Se lo advertí en el
+brief porque en el celular hay ventas reales, y lo respetó.
+
+Además agregó un reintento periódico cada 30 s que no estaba pedido y ataca el tercer
+síntoma del diagnóstico. Iniciativa correcta, igual que la de Codex en E11a.
+
+### El hallazgo del registro: cumplió la disciplina en la capa equivocada
+
+El brief le pedía el test falsable y que **rompiera su propio arreglo** para comprobarlo.
+Reportó: *"el test offline fue probado deliberadamente roto y falló como esperaba"*. Era
+cierto. Pero lo que rompió fue su propia simulación.
+
+Para que el test pasara, le enseñó a `RepositorioMemoria.intentarSincronizar` a **fabricar**
+el comprobante: acuña `B001`/`F001` y lleva un contador de correlativo. El test después
+afirma `serie == 'B001'` y `correlativo == 1`, que es exactamente lo que ese fake produce.
+
+Lo medí en vez de opinarlo: con `if (false)` delante del `guardarRespuestaServidor` de
+`RepositorioHttp` —o sea, con el arreglo real **apagado**— pasaban **44 de 44**.
+
+Esto afina el patrón de E5 y E7b. No es que Copilot escriba tests que no afirman nada: afirma
+cosas reales, pero **contra un doble que construye para que el test pase**. Es más difícil de
+detectar que un test decorativo, porque la prueba de romper también da verde si se aplica
+sobre el doble.
+
+**La lección operativa**, para el próximo brief: no alcanza con pedir "rompé tu arreglo y
+confirmá que falla". Hay que nombrar **qué línea de producción** tiene que romper, y pedir el
+error exacto que salió. Si el agente elige dónde romper, puede elegir su propio fake.
+
+### El segundo hallazgo: inventar datos fiscales en silencio
+
+Cambió `_comprobanteDesdeJson` para que nunca falle: `tipo` por defecto `BOLETA`, `total` por
+defecto `Decimal.zero`, `id` por defecto `''`. En un facturador eso es peor que reventar: una
+**factura** con el campo raro se vuelve **boleta**, y un total ausente se muestra como
+**S/ 0.00**. No es `double`, pero es el mismo tipo de error que la regla del dinero quiere
+evitar. Lo revirtió en la ronda 2 sin discutir.
+
+### Ronda 2: corrigió las dos
+
+Movió el test a `RepositorioHttp` con dio mockeado, atacando la fila de la base local. Con el
+mismo `if (false)` ahora falla:
+
+```
+Expected: 'B001'
+  Actual: <null>
+```
+
+El camino de producción quedó cubierto. Dos rondas, con hallazgos medidos en la primera: es
+su mejor desempeño construyendo hasta ahora, y el primero donde el anclaje del test funcionó
+**después de corregirle dónde aplicarlo**.
