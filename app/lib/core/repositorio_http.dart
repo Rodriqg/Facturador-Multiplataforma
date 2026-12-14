@@ -413,16 +413,9 @@ class RepositorioHttp implements Repositorio {
 
   static ComprobanteVenta _comprobanteDesdeJson(Map<String, dynamic> json) =>
       ComprobanteVenta(
-        id: json['id'] is String ? json['id'] as String : '',
-        tipo: json['tipo'] is String &&
-                TipoVenta.values.any(
-                  (tipo) => tipo.name == json['tipo'] as String,
-                )
-            ? TipoVenta.values.byName(json['tipo'] as String)
-            : TipoVenta.BOLETA,
-        total: json['total'] is String
-            ? Decimal.parse(json['total'] as String)
-            : Decimal.zero,
+        id: json['id'] as String,
+        tipo: TipoVenta.values.byName(json['tipo'] as String),
+        total: Decimal.parse(json['total'] as String),
         estado: _estadoComprobante(json),
         serie: json['serie'] as String?,
         correlativo: json['correlativo'] as int?,
