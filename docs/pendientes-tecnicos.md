@@ -44,3 +44,23 @@ arreglan corrigiendo el XML, no reconsultando. El estado se expone en `GET /vent
 
 **Queda vivo lo que depende de esto:** que ese estado salte a la vista sin que haya que
 entrar a cada venta. Eso es el punto 3 de `pendientes-ui.md`, el dashboard de Inicio.
+
+---
+
+### 2. Un documento mal tipeado no se puede corregir — **abierto**
+
+Lo levantó E8a en "Dudas sobre el contrato", y es cierto: `ClienteCambios` acepta `nombre`,
+`direccion`, `telefono`, `correo`, `frecuente` y `activo`, pero **no** `tipo_documento` ni
+`numero_documento`. Si alguien carga un RUC con un dígito cambiado, por contrato no hay
+forma de arreglarlo: hay que crear otro cliente y dejar el equivocado desactivado.
+
+En una tienda real eso pasa seguido, y deja la base sucia.
+
+**No es un olvido del contrato**, es una decisión implícita: el número de documento es la
+identidad del cliente y cambiarlo puede chocar con otro que ya existe — por eso el `409`
+está declarado en el `PATCH`.
+
+**Propuesta para cuando se toque:** permitir cambiar `tipo_documento` y `numero_documento`
+**solo si el cliente no tiene ventas emitidas**; con una venta emitida, el documento ya
+viajó a SUNAT y corregirlo acá no arregla nada allá. Requiere trabajo de backend, así que
+va a un entregable propio, no a un parche.

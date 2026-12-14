@@ -272,3 +272,52 @@ contenía `persistido` después de recrear los contenedores:
 - Crear NSG/Security List en Oracle.
 - Abrir `ufw`, `firewalld` o `iptables` en la instancia.
 - Verificar la API desde Internet por el dominio.
+
+---
+
+## Trampas encontradas al verificar (arquitecto)
+
+### Cambiar `DB_PASSWORD` después de la primera vez rompe todo
+
+PostgreSQL fija la contraseña **solo cuando inicializa el directorio de datos**, la primera
+vez. Si el volumen ya existe y después cambiás `DB_PASSWORD` en el `.env`, la variable
+nueva se ignora y el backend muere con:
+
+```
+FATAL: password authentication failed for user "facturador"
+dependency failed to start: container despliegue-backend-1 is unhealthy
+```
+
+Nada en ese mensaje dice que el problema es el volumen. Me pasó verificando este
+entregable y casi lo cuento como un error del agente.
+
+**Si cambiás la contraseña, tenés dos caminos:**
+
+```bash
+# a) cambiarla dentro de PostgreSQL, conservando los datos
+docker compose exec postgres psql -U facturador -d facturador \
+  -c "ALTER USER facturador WITH PASSWORD 'la_nueva';"
+
+# b) empezar de cero, BORRANDO LOS DATOS
+docker compose down -v
+```
+
+La opción **(b) borra la base entera**, con las ventas emitidas adentro. En la VPS en
+producción, **nunca** corras `down -v` sin un respaldo.
+
+### Certificados para IP: ahora existen
+
+Let's Encrypt emite certificados para direcciones IP **desde el 15 de enero de 2026**, con
+perfil de corta duración (~6 días, así que la renovación automática tiene que andar sí o
+sí). O sea que apuntar la app a `https://<ip>` **es posible hoy**.
+
+Se sigue usando un subdominio igual, por tres razones:
+
+1. El soporte en Caddy para identificadores de tipo IP es reciente y hay reportes de que
+   todavía falla; con un subdominio, Caddy funciona sin configuración extra.
+2. La IP pública de Oracle es **efímera por defecto**. Si cambia, el certificado deja de
+   valer. Con un DNS dinámico, el nombre sigue siendo el mismo.
+3. Renovar cada 6 días es más frágil que renovar cada 90.
+
+Fuentes: <https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability.html> y
+<https://letsencrypt.org/2025/07/01/issuing-our-first-ip-address-certificate.html>
