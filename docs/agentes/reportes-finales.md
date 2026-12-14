@@ -58,3 +58,13 @@ Corregí el cálculo: ahora acumula `valor_venta` e IGV por ítem, sin excepcion
 
 Actualicé el PR #3 con la salida real y corregí la sección de dudas del contrato. Commit: `63908f2`.
 ```
+
+## e6-emision — codex
+
+```text
+E6 completado en la rama `e6-emision`, commit `e71add1`. Abrí el [PR #4 hacia `main`](https://github.com/Rodriqg/Facturador-Multiplataforma/pull/4); el worktree quedó limpio.
+
+`.\mvnw.cmd verify` terminó con **32 tests: 0 fallos, 0 errores y 1 omitido**. Testcontainers ejecutó los tests contra PostgreSQL 17.12 y aplicó V3. El único omitido es la prueba optativa contra SUNAT beta, que no ejecuté porque requiere datos `SUNAT_BETA_*`; los tests de flujo mockearon el puerto de emisión, así que no prueban una llamada SOAP real.
+
+El PR documenta también que el límite de 500 se cita desde un anexo **OSE**, con ese matiz de alcance. SUNAT confirma las credenciales y el [endpoint beta](https://orientacion.sunat.gob.pe/12-pautas-servicio-beta); la fuente del límite es el [anexo de bloques de 500](https://www.sunat.gob.pe/legislacion/superin/2018/anexoC-113-2018.pdf#page=3).
+```
