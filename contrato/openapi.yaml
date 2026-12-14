@@ -605,6 +605,14 @@ components:
         mensaje: { type: [string, 'null'] }
         hash: { type: [string, 'null'] }
         enviado_en: { type: [string, 'null'], format: date-time }
+        # Estado del envio a SUNAT. Para una factura sale de `emision_documento`;
+        # para una boleta, del `resumen_diario` que la contiene.
+        # REQUIERE_ATENCION es terminal: el poller se rindio tras 8 intentos o SUNAT
+        # devolvio una excepcion del rango 1000-1999, que no se arregla reconsultando.
+        # Es el estado que la app muestra y el que avisa de un problema.
+        estado:
+          type: [string, 'null']
+          enum: [POR_ENVIAR, ENVIADO, CONSULTANDO, ACEPTADA, RECHAZADA, REQUIERE_ATENCION, null]
 
     Venta:
       type: object

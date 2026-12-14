@@ -1,4 +1,4 @@
-# Modelo de datos y reglas de negocio — v0.3.1
+# Modelo de datos y reglas de negocio — v0.3.2
 
 > Fuente de verdad compartida por `backend/` y `app/`. Solo el `arquitecto` (Claude) la modifica.
 > Las reglas marcadas **[E3]** quedaron confirmadas por la investigación de normativa SUNAT
@@ -185,3 +185,21 @@ PENDIENTE ──numerar──► NUMERADA ──enviar──► ENVIADA ─┬�
   cliente— y la factura pasa de S/ 700 (Informes SUNAT 029-2014, 151-2006 y 188-2009). Caso que se
   repita: facturar el servicio aparte.
 - Unidades distintas de `UNIDAD` en el comprobante: opcionales, no se usan hoy.
+
+---
+
+## Cambios de v0.3.2 (2026-12-13)
+
+- **`RespuestaSunat.estado`** documentado en `openapi.yaml`. E7a lo agregó a la respuesta de
+  `GET /ventas/{id}` y lo anotó en su PR sin tocar el contrato, como corresponde; el
+  arquitecto lo documenta acá.
+  Valores: `POR_ENVIAR`, `ENVIADO`, `CONSULTANDO`, `ACEPTADA`, `RECHAZADA`,
+  **`REQUIERE_ATENCION`**, o `null` si todavía no se intentó enviar.
+  Para una factura sale de `emision_documento`; para una boleta, del `resumen_diario` que
+  la contiene.
+- **`REQUIERE_ATENCION` es terminal.** Se llega ahí de dos formas: el poller agotó sus 8
+  intentos, o SUNAT devolvió una excepción del rango `1000-1999`, que no se arregla
+  reconsultando sino corrigiendo el XML. Mientras un comprobante esté en ese estado **no
+  está informado a SUNAT**, y el plazo legal sigue corriendo: 3 días calendario para la
+  factura, 7º día para la boleta por resumen diario. Es el estado que la app muestra y el
+  que tiene que saltar a la vista en el dashboard de Inicio.

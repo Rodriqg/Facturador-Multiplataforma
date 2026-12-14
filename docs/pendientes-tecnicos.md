@@ -5,7 +5,7 @@ Distinto de `pendientes-ui.md`, que son observaciones de usar la app.
 
 ## De la revisión de E6 (2026-12-13)
 
-### 1. El poller de emisión no se rinde nunca y no avisa a nadie — **va en E7**
+### 1. El poller de emisión no se rinde nunca y no avisa a nadie — **resuelto en E7a** (`c7530f0`)
 
 `ResumenTicketWorker` y `ResumenDiarioRepository` reintentan sin tope:
 
@@ -34,3 +34,13 @@ estado sea visible — en el dashboard de Inicio es justo el dato que más vale
 **No es culpa del agente:** el brief de E6 pidió "que reintente, no que pierda boletas" y
 eso es exactamente lo que hizo. El tope y el aviso no estaban pedidos. Es un hueco del
 brief, no del entregable.
+
+**Arreglo (hecho).** Tope de **8 intentos**, espera exponencial de 1 a 32 minutos, y estado
+terminal **`REQUIERE_ATENCION`** que deja de consultarse (`siguiente_consulta = null`).
+Migración `V4` con el `CHECK` nuevo y un índice parcial para encontrarlos. Los códigos
+`1000-1999` ya no caen en el `else`: van directo a atención, porque son excepciones que se
+arreglan corrigiendo el XML, no reconsultando. El estado se expone en `GET /ventas/{id}`
+(contrato v0.3.2) y la app lo muestra.
+
+**Queda vivo lo que depende de esto:** que ese estado salte a la vista sin que haya que
+entrar a cada venta. Eso es el punto 3 de `pendientes-ui.md`, el dashboard de Inicio.
