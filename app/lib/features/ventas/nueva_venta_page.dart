@@ -19,6 +19,17 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
   final buscadorCliente = TextEditingController();
   final buscadorProducto = TextEditingController();
   final numeroCuotasController = TextEditingController(text: '3');
+  // Estos cuatro son de la hoja de ítem, pero viven acá a propósito. El `await`
+  // de showModalBottomSheet resuelve cuando ARRANCA el cierre, no cuando
+  // termina: liberarlos ahí los mataba mientras la hoja seguía animándose y
+  // reconstruyendo los TextField. Eso rompía el árbol a medio desactivar y
+  // salía pantalla roja en framework.dart:6268 ('_dependents.isEmpty'), que es
+  // la consecuencia; la causa real era "A TextEditingController was used after
+  // being disposed".
+  final ancho = TextEditingController();
+  final alto = TextEditingController();
+  final cantidad = TextEditingController();
+  final precio = TextEditingController();
   Cliente? cliente;
   final items = <VentaItemNueva>[];
   final cantidades = <String, Decimal>{};
@@ -41,6 +52,10 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
     buscadorCliente.dispose();
     buscadorProducto.dispose();
     numeroCuotasController.dispose();
+    ancho.dispose();
+    alto.dispose();
+    cantidad.dispose();
+    precio.dispose();
     super.dispose();
   }
 
@@ -137,8 +152,11 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
       usarDireccion: cliente!.direccion == null ? 'EMISOR' : 'CLIENTE',
       creadoOfflineEn: DateTime.now().toUtc(),
     );
+    ComprobanteVenta? comprobante;
     try {
-      await ref.read(repositorioProvider).guardarVentaOffline(venta);
+      comprobante = await ref
+          .read(repositorioProvider)
+          .guardarVentaOffline(venta);
     } catch (error) {
       // Sin esto el error se perdía y el botón parecía muerto: la venta
       // quedaba en la cola local y nadie se enteraba de por qué.
@@ -159,12 +177,17 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
     );
     context.push(
       '/comprobante',
-      extra: ComprobanteVenta(
-        id: venta.id,
-        tipo: venta.tipo,
-        total: totales.total,
-        estado: EstadoComprobante.EN_COLA,
-      ),
+      // Si alcanzó a sincronizar, va el comprobante del servidor con su serie
+      // y correlativo. Si quedó en la cola, el de acá, que no tiene número
+      // porque todavía no existe.
+      extra:
+          comprobante ??
+          ComprobanteVenta(
+            id: venta.id,
+            tipo: venta.tipo,
+            total: totales.total,
+            estado: EstadoComprobante.EN_COLA,
+          ),
     );
   }
 
@@ -179,14 +202,12 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
   }
 
   Future<void> _agregarItem(Producto producto) async {
-    final ancho = TextEditingController();
-    final alto = TextEditingController();
-    final cantidad = TextEditingController(text: '1');
-    final precio = TextEditingController(
-      text: producto.tipoPrecio == TipoPrecio.POR_PIE2
-          ? ''
-          : producto.precioConIgv.toStringAsFixed(2),
-    );
+    ancho.clear();
+    alto.clear();
+    cantidad.text = '1';
+    precio.text = producto.tipoPrecio == TipoPrecio.POR_PIE2
+        ? ''
+        : producto.precioConIgv.toStringAsFixed(2);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -373,10 +394,6 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
         },
       ),
     );
-    ancho.dispose();
-    alto.dispose();
-    cantidad.dispose();
-    precio.dispose();
   }
 
   @override

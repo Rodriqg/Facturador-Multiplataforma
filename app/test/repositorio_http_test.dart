@@ -274,4 +274,74 @@ void main() {
       expect(await repo.contarVentasPendientes(), 1);
     },
   );
+
+  test('una venta sincronizada vuelve con su serie y su correlativo', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final token = TokenMemoria()..valor = 'jwt-de-prueba';
+    final adapter = AdaptadorHttpFalso(
+      (opciones) async => jsonResponse({
+        'id': 'venta-1',
+        'tipo': 'BOLETA',
+        'estado': 'NUMERADA',
+        'serie': 'B001',
+        'correlativo': 7,
+        'op_gravada': '178.81',
+        'igv': '32.19',
+        'total': '211.00',
+      }, status: 201),
+    );
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api/v1'))
+      ..httpClientAdapter = adapter;
+    final repo = RepositorioHttp(db: db, dio: dio, almacenToken: token);
+    addTearDown(db.close);
+    addTearDown(repo.dispose);
+
+    final comprobante = await repo.guardarVentaOffline(
+      VentaNueva(
+        id: 'venta-1',
+        tipo: TipoVenta.BOLETA,
+        clienteId: 'cliente-1',
+        formaPago: FormaPago.CONTADO,
+        items: const [],
+      ),
+    );
+
+    // Sin esto la app mostraba "Sin número" y no dejaba compartir el PDF de
+    // una venta que el servidor ya había numerado.
+    expect(comprobante, isNotNull);
+    expect(comprobante!.serie, 'B001');
+    expect(comprobante.correlativo, 7);
+    expect(comprobante.serieCorrelativo, 'B001-00000007');
+    expect(comprobante.total, Decimal.parse('211.00'));
+    expect(comprobante.estado, EstadoComprobante.EN_COLA);
+  });
+
+  test('una venta que no sincroniza vuelve sin comprobante', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final token = TokenMemoria()..valor = 'jwt-de-prueba';
+    final adapter = AdaptadorHttpFalso(
+      (_) async => throw DioException.connectionError(
+        requestOptions: RequestOptions(path: 'ventas'),
+        reason: 'sin red',
+      ),
+    );
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api/v1'))
+      ..httpClientAdapter = adapter;
+    final repo = RepositorioHttp(db: db, dio: dio, almacenToken: token);
+    addTearDown(db.close);
+    addTearDown(repo.dispose);
+
+    final comprobante = await repo.guardarVentaOffline(
+      VentaNueva(
+        id: 'venta-2',
+        tipo: TipoVenta.BOLETA,
+        clienteId: 'cliente-1',
+        formaPago: FormaPago.CONTADO,
+        items: const [],
+      ),
+    );
+
+    expect(comprobante, isNull);
+    expect(await db.contarPendientes(), 1);
+  });
 }
