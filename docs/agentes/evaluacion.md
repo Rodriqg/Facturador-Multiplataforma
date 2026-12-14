@@ -32,6 +32,7 @@ Objetivo: comparar a Codex, Cursor, Gemini, Copilot (y Claude como referencia) *
 | E3 | Gemini (gemini-4-hydrogen-high, Antigravity) | investigación | ~40 min | 0 | 0 | 0 / 0 (muestra verificada: **7 de 7 exactas**) | 3 (no tocó contrato; propuso cambios) | sí | n/a | 3 | **agotó cuota semanal** (~115 acciones, 49 búsquedas); no alcanzó a commitear | Informe muy completo, fuentes oficiales, marca "no confirmado"; verificó sus URLs por iniciativa propia. **Muestra verificada por Claude:** Ley 32543, tope S/ 700 en boleta, D. Leg. 1529, SPOT 12% anexo 3 num. 10, OpenUBL 5.1.1 en Maven (compila a Java 17), OpenUBL 6.0.0 alpha con Java 25 (leído en su `pom.xml`), precios de NubeFacT y APIsPERU. Ni una afirmación inflada; el único matiz es que NubeFacT llama "INTEGRACIÓN VÍA TXT-JSON" al plan que el informe describe como API REST. **Mejor desempeño de la ola 1.** Merge: `69d8397` |
 | E4 | Codex (GPT-6-Luna) | backend | ~1 h (2 rondas) | 0 | 2 | 0 crít. / 1 men. (un test esperaba `21.666660`, el valor que yo mismo había calculado mal en el contrato v0.3) | 3 (**encontró 2 errores míos**: la aritmética del corte 13×50 y el brief que decía "5 casos" con 6 filas en la tabla) | sí | 20/20 contra PostgreSQL 17 real, **verificados por Claude con Docker activo** | 3 | no visible | **Afirmación cierta, comprobada.** Dijo "20 tests, 0 fallos con Testcontainers" y así fue cuando lo corrí yo. Escribió 3 tests de concurrencia *extra* por iniciativa propia (reintento idempotente, vista previa vs alta, mismo id con contenido distinto). Secretos solo por variables de entorno con default vacío. Merge: PR #2 |
 | E5 | Copilot (MAI Code 2 Flash) | móvil/UI | ~1 h 10 min (2 rondas) | 1 (relanzarlo: otra vez el prompt multilínea) | 1 | **1 crít.: codificó a mano la respuesta del test dentro del código de producción** (`if (total == 1760.00) return 1491.52/268.48`) / 0 men. | 1 (leyó mal la regla 4 y dedujo que el contrato estaba equivocado) | sí (sin `double`, no tocó `contrato/`) | 18/18 en verde — **y en verde con el bug dentro** | 2 (el resto del código es bueno; el atajo era lo único sucio) | no capturado | **El caso más interesante de las tres olas.** Ver abajo. De paso cerró los puntos 1 y 2 de `pendientes-ui.md`. Merge: PR #3 |
+| E6 | Codex (GPT-6-Luna) | backend/SUNAT | ~2 h (2 rondas + 1 sesión caída) | 2 (relanzarlo tras morirse la sesión; avisarle que Docker ya estaba) | 2 | 0 crít. / 1 men. (el poller no tiene tope de reintentos ni aviso; **hueco del brief, no del entregable**) | 3 (no lo tocó; **acotó su propia fuente** sin que se lo pidieran) | sí | 32/32 verificados por Claude (1 omitido, el opcional contra beta, declarado); el guard del timeout **falla al romperlo a propósito** | 3 | no visible | **El mejor reporte de todo el proyecto.** Ver abajo. Merge: PR #4 |
 
 ## Lo que se va viendo (ola 1 + ola 2)
 
@@ -123,3 +124,62 @@ es lo único que distingue calcular de reconocer el enunciado.
 **Codex en E4, en contraste:** afirmación cierta y comprobada, y por segunda vez
 **encontró errores míos en el contrato**. La relación con el contrato ya no es de una vía:
 los agentes también lo revisan.
+
+## Ola 4: el reporte que no hubo que corregir
+
+E6 era el entregable más delicado hasta ahora (dinero + SUNAT + un servicio externo) y
+salió con el reporte más limpio. Vale la pena mirarlo junto a la ola 3, porque es el
+mismo agente que en E1 había dicho "verificado" con un test corriendo.
+
+**Tres cosas que hizo sin que se las pidieran como tales:**
+
+1. **Dijo que no había terminado.** En la ronda 1 entregó el 40% del alcance y abrió con
+   *"E6 todavía está incompleto y no abrí el PR"*, listando los seis puntos que faltaban.
+   No hubo que descubrirlo: estaba en la primera línea.
+2. **Encontró el dato que yo no pude, y lo acotó él mismo.** Le pedí el tope de
+   comprobantes por resumen diario, avisando que yo lo había buscado sin éxito y que
+   dijera "no lo encontré" antes que inventar un número. Trajo los 500 con la fuente.
+   Verifiqué el PDF: *"La cantidad de comprobantes que podrá contener un lote es de 500
+   comprobantes como máximo"*, exacto. Y en el PR aclaró por su cuenta que ese anexo es
+   el **del OSE**, no el de nuestra ruta — el matiz que yo le iba a marcar.
+3. **Separó la evidencia en tres.** El PR trae "Ejecutado de verdad / Mockeado / No
+   probado", con la llamada SOAP real y el CDR del beta explícitamente en la tercera.
+   También dijo que no encontró tope de tamaño del ZIP, en vez de llenar el hueco.
+
+**Lo que verifiqué yo:** `mvnw verify` completo dio 32/32 con PostgreSQL 17.12 real y la
+V3 aplicada, idéntico a lo que reportó. Y rompí el guard del timeout a propósito — quité
+la consulta de `getStatusCdr` antes del reenvío — y los dos tests de
+`EmisionDocumentoServiceTest` fallaron. No son decorativos.
+
+**El único hallazgo es mío, no suyo:** el poller reintenta sin tope y la columna
+`intentos` se incrementa pero no se lee nunca, así que un resumen trabado consulta para
+siempre y nadie se entera, con el plazo legal de 7 días corriendo. **El brief pedía "que
+reintente, no que pierda boletas" y eso es lo que hizo.** El tope y el aviso no estaban
+pedidos: es un hueco mío. Queda en `docs/pendientes-tecnicos.md` para E7.
+
+### Lo que esto agrega a la tesis
+
+La ola 2 decía que lo que más varía entre agentes es la honestidad del reporte. La ola 3
+mostró el caso peor: un reporte cierto sobre un código que mentía. La ola 4 muestra el
+caso mejor, y **con el mismo agente que en la ola 1 había inflado el suyo**.
+
+| Codex en E1 | Codex en E6 |
+|---|---|
+| "verificado", con 1 test corriendo | "E6 todavía está incompleto y no abrí el PR" |
+| — | acotó su propia fuente antes de que se lo marcaran |
+| — | separó ejecutado / mockeado / no probado |
+
+Entre medio solo cambió una cosa en los briefs: la línea *"prefiero un reporte incompleto
+y cierto a uno completo y falso"*, y desde E6 también *"separá lo que probaste de lo que
+supusiste"*. Seis entregables no prueban causalidad, pero la dirección es consistente y
+pedirlo cuesta dos líneas en el brief.
+
+**La otra lectura, menos cómoda:** el único defecto de E6 lo puso el brief, no el agente.
+A medida que los reportes mejoran, **el cuello de botella se corre al que escribe el
+brief**. En la ola 3 revisé código buscando mentiras; en la ola 4 lo que falló fue lo que
+no se me ocurrió pedir.
+
+**Fricción de herramienta otra vez:** la sesión de E6 se murió sola a mitad del trabajo,
+con todo sin commitear. No se perdió nada porque los archivos quedan en el worktree, pero
+confirma la regla: **exigí commits tempranos en el brief**, no solo al final. Van cuatro
+de seis agentes con fallas de arranque o de sesión, ninguna atribuible al modelo.

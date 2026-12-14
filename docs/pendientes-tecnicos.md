@@ -1,0 +1,36 @@
+# Pendientes técnicos
+
+Hallazgos de revisión que no bloquearon el merge pero tienen que resolverse.
+Distinto de `pendientes-ui.md`, que son observaciones de usar la app.
+
+## De la revisión de E6 (2026-12-13)
+
+### 1. El poller de emisión no se rinde nunca y no avisa a nadie — **va en E7**
+
+`ResumenTicketWorker` y `ResumenDiarioRepository` reintentan sin tope:
+
+- `reclamarVencidos()` toma todo lo que esté en `POR_ENVIAR`, `ENVIADO` o `CONSULTANDO`
+  con `siguiente_consulta` vencida.
+- `reintentar()` reprograma a +5 minutos; `resultado()` con un código no final, a +1 minuto.
+- La columna `intentos` se incrementa en **todos** los caminos y **no se lee en ninguno**
+  (verificado con `grep`: solo aparece como `intentos+1`).
+
+Entonces un resumen que nunca llega a `ACEPTADA` o `RECHAZADA` consulta para siempre,
+cada 1–5 minutos, sin tope, sin espera creciente y sin que nadie se entere.
+
+**Por qué importa más de lo que parece:** el plazo legal es el **7º día calendario**. Un
+resumen trabado significa boletas que la tienda cree informadas y no lo están, y hoy no
+hay nada que lo saque a la superficie. El riesgo no es técnico, es fiscal.
+
+**Caso concreto que lo dispara:** `estado()` mapea a `RECHAZADA` solo los códigos
+`2000–3999`. El rango `0100–1999` de SUNAT (excepciones, no rechazos) cae en el `else` y
+vuelve a `ENVIADO`, así que se reconsulta indefinidamente.
+
+**Arreglo:** leer `intentos`; después de N intentos pasar a un estado terminal de
+atención (`REQUIERE_ATENCION` o similar), con espera creciente en el camino, y que ese
+estado sea visible — en el dashboard de Inicio es justo el dato que más vale
+(ver `pendientes-ui.md`, punto 3).
+
+**No es culpa del agente:** el brief de E6 pidió "que reintente, no que pierda boletas" y
+eso es exactamente lo que hizo. El tope y el aviso no estaban pedidos. Es un hueco del
+brief, no del entregable.

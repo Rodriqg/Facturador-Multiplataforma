@@ -18,8 +18,11 @@ Ola 3 (en paralelo): **E4** (backend) y **E5** (app). No se tocan: uno vive en
 `backend/` y el otro en `app/`, y E5 trabaja contra el repositorio falso hasta E7.
 ✅ cerrada: PR #2 y PR #3 mezclados el 2026-12-13.
 
-Ola 4 (en curso): **E6**, el adaptador de emisión contra el entorno de pruebas de SUNAT.
-Ya tiene todo lo que necesita: E3 dejó la investigación y E4 el backend de ventas.
+Ola 4: **E6**, el adaptador de emisión contra el entorno de pruebas de SUNAT.
+✅ cerrada: PR #4 mezclado el 2026-12-13. Quedó un hallazgo para E7 en
+`docs/pendientes-tecnicos.md` (el poller no se rinde nunca ni avisa).
+
+Ola 5 (siguiente): **E7**, integración real + PDF con QR + envío por WhatsApp.
 
 ---
 
