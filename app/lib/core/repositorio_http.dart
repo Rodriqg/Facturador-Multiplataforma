@@ -256,7 +256,7 @@ class RepositorioHttp implements Repositorio {
   }
 
   @override
-  Future<void> guardarVentaOffline(VentaNueva venta) async {
+  Future<ComprobanteVenta?> guardarVentaOffline(VentaNueva venta) async {
     final payload = venta.toJson();
     await db.guardarVenta(
       id: venta.id,
@@ -268,24 +268,39 @@ class RepositorioHttp implements Repositorio {
       ventaId: venta.id,
       payload: jsonEncodeMap(payload),
     );
-    await intentarSincronizar();
+    return _sincronizar(esperando: venta.id);
   }
 
   @override
   Future<int> contarVentasPendientes() => db.contarPendientes();
 
   @override
-  Future<void> intentarSincronizar() async {
+  Future<void> intentarSincronizar() => _sincronizar();
+
+  /// Si `esperando` trae un id de venta, devuelve el comprobante que el
+  /// servidor creó para esa venta. Antes la respuesta del POST se tiraba, así
+  /// que la app nunca se enteraba de su serie ni su correlativo y la pantalla
+  /// de comprobante decía "Sin número" aunque el servidor ya lo hubiera
+  /// numerado: no se podía compartir el PDF de una venta recién hecha.
+  Future<ComprobanteVenta?> _sincronizar({String? esperando}) async {
+    ComprobanteVenta? buscado;
     final token = await _almacenToken.leer();
-    if (token == null) return;
+    if (token == null) return null;
     for (final pendiente in await db.leerPendientes()) {
       try {
-        await _dio.post('ventas', data: jsonDecodeMap(pendiente.payload));
+        final respuesta = await _dio.post<Map<String, dynamic>>(
+          'ventas',
+          data: jsonDecodeMap(pendiente.payload),
+        );
         await db.marcarSincronizada(pendiente.ventaId);
+        final cuerpo = respuesta.data;
+        if (pendiente.ventaId == esperando && cuerpo != null) {
+          buscado = _comprobanteDesdeJson(cuerpo);
+        }
       } on DioException catch (error) {
-        if (_sinConexion(error)) return;
+        if (_sinConexion(error)) return buscado;
         final estado = error.response?.statusCode;
-        if (estado == 401) return;
+        if (estado == 401) return buscado;
         if (estado == 400 ||
             estado == 422 ||
             (estado != null && estado >= 400 && estado < 500)) {
@@ -298,11 +313,43 @@ class RepositorioHttp implements Repositorio {
             await db.marcarEnAtencion(pendiente.ventaId);
             continue;
           }
-          return;
+          return buscado;
         }
         throw _errorApi(error);
       }
     }
+    return buscado;
+  }
+
+  static ComprobanteVenta _comprobanteDesdeJson(Map<String, dynamic> json) =>
+      ComprobanteVenta(
+        id: json['id'] as String,
+        tipo: TipoVenta.values.byName(json['tipo'] as String),
+        total: Decimal.parse(json['total'] as String),
+        estado: _estadoComprobante(json),
+        serie: json['serie'] as String?,
+        correlativo: json['correlativo'] as int?,
+      );
+
+  /// `sunat.estado` manda cuando dice REQUIERE_ATENCION, porque es el único
+  /// aviso de que algo se trabó y `EstadoVenta` no lo representa.
+  static EstadoComprobante _estadoComprobante(Map<String, dynamic> json) {
+    final sunat = json['sunat'];
+    if (sunat is Map<String, dynamic> &&
+        sunat['estado'] == 'REQUIERE_ATENCION') {
+      return EstadoComprobante.EN_ATENCION;
+    }
+    return switch (json['estado'] as String?) {
+      'ACEPTADA' => EstadoComprobante.ACEPTADA,
+      'RECHAZADA' => EstadoComprobante.RECHAZADA,
+      'OBSERVADA' => EstadoComprobante.OBSERVADA,
+      'ENVIADA' => EstadoComprobante.ENVIADA,
+      'ANULADA' => EstadoComprobante.ANULADA,
+      // NUMERADA ya tiene número y espera su turno hacia SUNAT.
+      'NUMERADA' => EstadoComprobante.EN_COLA,
+      // PENDIENTE llegó al servidor pero todavía no está numerada.
+      _ => EstadoComprobante.SIN_NUMERO,
+    };
   }
 
   Future<Map<String, dynamic>> vistaPrevia(VentaNueva venta) async =>

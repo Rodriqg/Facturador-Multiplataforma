@@ -11,7 +11,9 @@ abstract interface class Repositorio {
   List<Producto> buscarProductos(String consulta);
   Future<void> guardarCliente(Cliente cliente);
   Future<void> guardarProducto(Producto producto);
-  Future<void> guardarVentaOffline(VentaNueva venta);
+  /// Devuelve el comprobante que creó el servidor si la venta alcanzó a
+  /// sincronizarse, con su serie y correlativo. Null si quedó en la cola.
+  Future<ComprobanteVenta?> guardarVentaOffline(VentaNueva venta);
   Future<int> contarVentasPendientes();
   Future<void> intentarSincronizar();
   Future<ResultadoDescargaPdf> descargarPdf(ComprobanteVenta comprobante);
@@ -142,7 +144,7 @@ class RepositorioMemoria implements Repositorio {
   }
 
   @override
-  Future<void> guardarVentaOffline(VentaNueva venta) async {
+  Future<ComprobanteVenta?> guardarVentaOffline(VentaNueva venta) async {
     ventasLocales.removeWhere((item) => item.id == venta.id);
     ventasLocales.add(venta);
     final payload = jsonEncode(venta.toJson());
@@ -158,6 +160,8 @@ class RepositorioMemoria implements Repositorio {
         payload: payload,
       );
     }
+    // El repo de memoria no numera: la venta queda en la cola, sin número.
+    return null;
   }
 
   @override
