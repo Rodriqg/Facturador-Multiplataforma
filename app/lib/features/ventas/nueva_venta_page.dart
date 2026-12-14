@@ -482,15 +482,9 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
               ),
               onChanged: (_) => setState(() {}),
             ),
-            for (
-              var i = 0;
-              i <
-                  (int.tryParse(numeroCuotasController.text) ?? 1).clamp(
-                    1,
-                    120,
-                  );
-              i++
-            )
+            for (var i = 0;
+                i < (int.tryParse(numeroCuotasController.text) ?? 1).clamp(1, 120);
+                i++)
               ListTile(
                 dense: true,
                 title: Text('Cuota ${i + 1}'),
