@@ -25,8 +25,8 @@ class InicioPage extends StatelessWidget {
                   final tipo = label == 'Nueva boleta'
                       ? 'boleta'
                       : label == 'Nueva factura'
-                      ? 'factura'
-                      : 'cotizacion';
+                          ? 'factura'
+                          : 'cotizacion';
                   context.push('/nueva-venta/$tipo');
                 },
                 child: Text(label),

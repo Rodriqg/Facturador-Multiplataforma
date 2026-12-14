@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/comprobante.dart';
 import '../../core/modelos.dart';
@@ -60,12 +58,6 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
     );
   }
 
-  Future<bool> _whatsappInstalado() async {
-    final uno = await canLaunchUrl(Uri.parse('whatsapp://send'));
-    if (uno) return true;
-    return canLaunchUrl(Uri.parse('whatsapp://'));
-  }
-
   Future<void> _enviarPorWhatsApp() async {
     if (compartiendo) return;
     setState(() => compartiendo = true);
@@ -95,30 +87,10 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
       return;
     }
 
-    final whatsappInstalado = await _whatsappInstalado();
-    if (!mounted) return;
-    if (!whatsappInstalado) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'WhatsApp no está instalado. Se abre el selector general.',
-          ),
-        ),
-      );
-    }
-
-    await SharePlus.instance.share(
-      ShareParams(
-        text: mensajeComprobante(widget.comprobante),
-        subject: widget.comprobante.tipoNombre,
-        files: [
-          XFile.fromData(
-            resultado.bytes!,
-            name: 'comprobante.pdf',
-            mimeType: 'application/pdf',
-          ),
-        ],
-      ),
+    await SelectorCompartirSistema().compartir(
+      texto: mensajeComprobante(widget.comprobante),
+      asunto: widget.comprobante.tipoNombre,
+      pdf: resultado.bytes!,
     );
     if (!mounted) return;
     setState(() => compartiendo = false);

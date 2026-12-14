@@ -72,23 +72,24 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<List<ColaSincronizacionData>> leerPendientes() => (select(
-    colaSincronizacion,
-  )..where((fila) => fila.estado.equals('PENDIENTE'))).get();
+  Future<List<ColaSincronizacionData>> leerPendientes() =>
+      (select(colaSincronizacion)
+            ..where((fila) => fila.estado.equals('PENDIENTE')))
+          .get();
 
-  Future<int> contarPendientes() async => (await leerPendientes()).length;
+  Future<int> contarPendientes() async =>
+      (await leerPendientes()).length;
 
   Future<void> marcarSincronizada(String ventaId) async {
-    await (update(
-      colaSincronizacion,
-    )..where((fila) => fila.ventaId.equals(ventaId))).write(
-      const ColaSincronizacionCompanion(estado: Value('SINCRONIZADA')),
-    );
+    await (update(colaSincronizacion)
+          ..where((fila) => fila.ventaId.equals(ventaId)))
+        .write(const ColaSincronizacionCompanion(estado: Value('SINCRONIZADA')));
     await (update(ventasLocales)..where((fila) => fila.id.equals(ventaId)))
         .write(const VentasLocalesCompanion(estado: Value('SINCRONIZADA')));
   }
 
-  Future<List<VentasLocale>> leerVentas() => (select(
-    ventasLocales,
-  )..orderBy([(fila) => OrderingTerm.desc(fila.creadoEn)])).get();
+  Future<List<VentasLocale>> leerVentas() =>
+      (select(ventasLocales)
+            ..orderBy([(fila) => OrderingTerm.desc(fila.creadoEn)]))
+          .get();
 }

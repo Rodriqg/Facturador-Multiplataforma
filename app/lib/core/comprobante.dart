@@ -1,12 +1,41 @@
+import 'dart:typed_data';
+
+import 'package:share_plus/share_plus.dart';
+
 import 'modelos.dart';
-
-enum DestinoCompartir { whatsapp, selectorGeneral }
-
-DestinoCompartir destinoCompartir(bool whatsappInstalado) => whatsappInstalado
-    ? DestinoCompartir.whatsapp
-    : DestinoCompartir.selectorGeneral;
 
 String mensajeComprobante(ComprobanteVenta comprobante) {
   final serie = comprobante.serieCorrelativo;
   return '${comprobante.tipoNombre} $serie — Total: S/ ${comprobante.total.toStringAsFixed(2)}';
+}
+
+abstract interface class SelectorCompartir {
+  Future<void> compartir({
+    required String texto,
+    required String asunto,
+    required Uint8List pdf,
+  });
+}
+
+class SelectorCompartirSistema implements SelectorCompartir {
+  @override
+  Future<void> compartir({
+    required String texto,
+    required String asunto,
+    required Uint8List pdf,
+  }) async {
+    await SharePlus.instance.share(
+      ShareParams(
+        text: texto,
+        subject: asunto,
+        files: [
+          XFile.fromData(
+            pdf,
+            name: 'comprobante.pdf',
+            mimeType: 'application/pdf',
+          ),
+        ],
+      ),
+    );
+  }
 }

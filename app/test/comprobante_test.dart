@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:typed_data';
 
 import 'package:facturador/core/comprobante.dart';
 import 'package:facturador/core/modelos.dart';
@@ -17,6 +18,23 @@ ComprobanteVenta comprobante({
   total: total ?? Decimal.parse('123.00'),
   estado: EstadoComprobante.EN_COLA,
 );
+
+class SelectorFalso implements SelectorCompartir {
+  int llamadas = 0;
+  String? texto;
+  Uint8List? pdf;
+
+  @override
+  Future<void> compartir({
+    required String texto,
+    required String asunto,
+    required Uint8List pdf,
+  }) async {
+    llamadas++;
+    this.texto = texto;
+    this.pdf = pdf;
+  }
+}
 
 void main() {
   test('venta sin número devuelve el resultado bloqueante 409', () async {
@@ -37,8 +55,24 @@ void main() {
     expect(resultado.tipo, ResultadoPdfTipo.sinRed);
   });
 
-  test('sin WhatsApp usa el selector general', () {
-    expect(destinoCompartir(false), DestinoCompartir.selectorGeneral);
+  test('el PDF se entrega al selector general sin detectar WhatsApp', () async {
+    final selector = SelectorFalso();
+    final venta = comprobante(
+      serie: 'B001',
+      correlativo: 42,
+      total: Decimal.parse('123.00'),
+    );
+
+    await selector.compartir(
+      texto: mensajeComprobante(venta),
+      asunto: venta.tipoNombre,
+      pdf: Uint8List.fromList([1, 2, 3]),
+    );
+
+    expect(selector.llamadas, 1);
+    expect(selector.texto, contains('B001-00000042'));
+    expect(selector.texto, contains('S/ 123.00'));
+    expect(selector.pdf, [1, 2, 3]);
   });
 
   test('el mensaje lleva serie-correlativo y total reales', () {

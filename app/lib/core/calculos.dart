@@ -14,9 +14,8 @@ Decimal precioSugeridoPie2({
 }) {
   final pie2 = round4(anchoCm, altoCm);
   final bruto = pie2 * precioPie2;
-  final unidades = (bruto / redondeoPaso).toDecimal(
-    scaleOnInfinitePrecision: 10,
-  );
+  final unidades = (bruto / redondeoPaso)
+      .toDecimal(scaleOnInfinitePrecision: 10);
   final ajustado = clienteFrecuente
       ? unidades.floor(scale: 0)
       : unidades.ceil(scale: 0);
@@ -34,16 +33,17 @@ class TotalesVenta {
 
 Decimal redondear2(Decimal valor) => valor.round(scale: 2);
 
-TotalesVenta calcularTotales({required Iterable<Decimal> importesConIgv}) {
+TotalesVenta calcularTotales({
+  required Iterable<Decimal> importesConIgv,
+}) {
   final igvPorcentaje = Decimal.parse('0.18');
   var opGravada = Decimal.zero;
   var igv = Decimal.zero;
   var total = Decimal.zero;
   for (final importe in importesConIgv) {
     final valorVenta = redondear2(
-      (importe / (Decimal.one + igvPorcentaje)).toDecimal(
-        scaleOnInfinitePrecision: 10,
-      ),
+      (importe / (Decimal.one + igvPorcentaje))
+          .toDecimal(scaleOnInfinitePrecision: 10),
     );
     final igvItem = redondear2(importe - valorVenta);
     opGravada += valorVenta;
