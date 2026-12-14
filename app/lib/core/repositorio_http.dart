@@ -286,7 +286,9 @@ class RepositorioHttp implements Repositorio {
         if (_sinConexion(error)) return;
         final estado = error.response?.statusCode;
         if (estado == 401) return;
-        if (estado == 400 || estado == 422 || (estado != null && estado >= 400 && estado < 500)) {
+        if (estado == 400 ||
+            estado == 422 ||
+            (estado != null && estado >= 400 && estado < 500)) {
           await db.marcarRechazada(pendiente.ventaId, _motivoRechazo(error));
           continue;
         }
