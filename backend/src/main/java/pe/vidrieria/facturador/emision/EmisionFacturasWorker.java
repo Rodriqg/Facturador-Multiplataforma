@@ -1,0 +1,99 @@
+package pe.vidrieria.facturador.emision;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Prepara XML firmado duradero y procesa facturas numeradas fuera de los requests. */
+@Component
+@ConditionalOnProperty(name = "facturador.emision-adapter", havingValue = "sunat")
+public class EmisionFacturasWorker {
+    private final JdbcTemplate jdbc;
+    private final GeneradorXmlSunat generador;
+    private final FirmadorXmlSunat firmador;
+    private final EmisionPort emision;
+    private final EmisionDocumentoService envioDocumento;
+    private final String ruc, razonSocial;
+
+    public EmisionFacturasWorker(JdbcTemplate jdbc, GeneradorXmlSunat generador, FirmadorXmlSunat firmador, EmisionPort emision, EmisionDocumentoService envioDocumento,
+            @Value("${facturador.sunat-ruc}") String ruc, @Value("${facturador.sunat-razon-social:}") String razonSocial) {
+        this.jdbc=jdbc; this.generador=generador; this.firmador=firmador; this.emision=emision; this.envioDocumento=envioDocumento; this.ruc=ruc; this.razonSocial=razonSocial;
+    }
+
+    @Scheduled(fixedDelayString="${SUNAT_EMISION_POLLER_MS:30000}")
+    public void procesar() {
+        prepararDocumentos();
+        List<DocumentoPersistido> pendientes=jdbc.query("select d.venta_id,d.nombre_archivo,d.xml_firmado,d.estado,v.serie,v.correlativo " +
+                "from emision_documento d join venta v on v.id=d.venta_id where d.estado in ('POR_ENVIAR','CONSULTANDO') " +
+                "and (d.siguiente_intento is null or d.siguiente_intento<=now()) order by v.fecha_emision,v.correlativo limit 20",
+                (rs,n)->new DocumentoPersistido(rs.getObject(1,UUID.class),rs.getString(2),rs.getBytes(3),rs.getString(4),rs.getString(5),rs.getInt(6)));
+        for (var d:pendientes) procesar(d);
+    }
+
+    @Transactional
+    public void prepararDocumentos() {
+        if (ruc==null || ruc.isBlank() || razonSocial==null || razonSocial.isBlank())
+            throw new IllegalStateException("Configure SUNAT_RUC y SUNAT_RAZON_SOCIAL para emitir facturas");
+        var ids=jdbc.query("select v.id from venta v where v.tipo='FACTURA' and v.estado='NUMERADA' " +
+                "and not exists(select 1 from emision_documento d where d.venta_id=v.id) order by v.fecha_emision,v.correlativo limit 20",
+                (rs,n)->rs.getObject(1,UUID.class));
+        for(UUID id:ids) preparar(id);
+    }
+
+    private void preparar(UUID id) {
+        var cab=jdbc.queryForMap("select v.serie,v.correlativo,v.fecha_emision,c.tipo_documento,c.numero_documento,c.nombre " +
+                "from venta v join cliente c on c.id=v.cliente_id where v.id=?",id);
+        List<GeneradorXmlSunat.Item> items=jdbc.query("select descripcion,unidad_sunat,cantidad,valor_unitario,valor_venta,igv,importe_con_igv from venta_item where venta_id=? order by id",
+                (rs,n)->new GeneradorXmlSunat.Item(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7)),id);
+        int correlativo=((Number)cab.get("correlativo")).intValue(); String serie=(String)cab.get("serie");
+        byte[] xml=firmador.firmar(generador.factura(new GeneradorXmlSunat.Factura(ruc,razonSocial,serie,correlativo,
+                ((java.sql.Date)cab.get("fecha_emision")).toLocalDate(),(String)cab.get("tipo_documento"),
+                (String)cab.get("numero_documento"),(String)cab.get("nombre"),items)));
+        String nombre=ruc+"-01-"+serie+"-"+correlativo+".xml";
+        jdbc.update("insert into emision_documento(venta_id,nombre_archivo,xml_firmado,estado) values(?,?,?,'POR_ENVIAR')",id,nombre,xml);
+    }
+
+    private void procesar(DocumentoPersistido d) {
+        var documento=new EmisionPort.Documento(d.ventaId(),d.nombreArchivo(),d.xml());
+        try {
+            EmisionPort.Respuesta respuesta;
+            if (d.estado().equals("CONSULTANDO")) {
+                respuesta=emision.consultarCdrDocumento(documento);
+                if (respuesta==null) respuesta=emision.enviarFactura(documento);
+            } else respuesta=envioDocumento.enviar(documento);
+            String estado=estado(respuesta);
+            guardar(d.ventaId(),estado,respuesta,d.xml());
+        } catch (EmisionTimeoutException timeout) {
+            try {
+                var cdr=emision.consultarCdrDocumento(documento);
+                if (cdr!=null) { guardar(d.ventaId(),estado(cdr),cdr,d.xml()); return; }
+            } catch (RuntimeException consultaFallida) { /* se mantiene CONSULTANDO y se reintenta la consulta antes del próximo envío */ }
+            jdbc.update("update emision_documento set estado='CONSULTANDO',intentos=intentos+1,siguiente_intento=now()+interval '2 minutes',actualizado_en=now() where venta_id=?",d.ventaId());
+        } catch (RuntimeException fallo) {
+            jdbc.update("update emision_documento set estado='POR_ENVIAR',intentos=intentos+1,siguiente_intento=now()+interval '5 minutes',respuesta_mensaje=?,actualizado_en=now() where venta_id=?",
+                    fallo.getMessage(),d.ventaId());
+        }
+    }
+
+    private String estado(EmisionPort.Respuesta r) {
+        if(r.aceptado()) return "ACEPTADA";
+        try { int code=Integer.parseInt(r.codigo()); if(code>=2000 && code<4000) return "RECHAZADA"; }
+        catch(RuntimeException ignored) { }
+        return "CONSULTANDO";
+    }
+    private void guardar(UUID id,String estado,EmisionPort.Respuesta r,byte[] xml) {
+        String hash;
+        try { hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(xml)); }
+        catch(java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        jdbc.update("update emision_documento set estado=?,cdr=coalesce(?,cdr),respuesta_codigo=?,respuesta_mensaje=?,hash=?,enviado_en=coalesce(enviado_en,now()),intentos=intentos+1,siguiente_intento=case when ? in ('ACEPTADA','RECHAZADA') then null else now()+interval '1 minute' end,actualizado_en=now() where venta_id=?",
+                estado,r.cdr(),r.codigo(),r.mensaje(),hash,estado,id);
+        if(estado.equals("ACEPTADA")||estado.equals("RECHAZADA")) jdbc.update("update venta set estado=?,actualizado_en=now() where id=?",estado,id);
+    }
+    private record DocumentoPersistido(UUID ventaId,String nombreArchivo,byte[] xml,String estado,String serie,int correlativo) { }
+}
