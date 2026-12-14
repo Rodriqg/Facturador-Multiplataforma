@@ -5,7 +5,14 @@
 Se audito el merge `d3eb821` (`Merge E11a: boleta real contra el beta de SUNAT por resumen diario`) y sus
 archivos aportados por `e11a-boleta-resumen`.
 
-Se encontraron hallazgos reales, pero no en todas las categorias.
+**No se encontro ningun defecto.** Las siete categorias se revisaron corriendo un comando
+y midiendo el resultado; en las siete el resultado fue limpio. La categoria 1 no es un
+hallazgo: confirma que el test si detecta la ausencia del arreglo.
+
+> Nota del arquitecto: el informe original abria diciendo "se encontraron hallazgos reales,
+> pero no en todas las categorias", lo que contradice su propio contenido, porque las siete
+> secciones terminan en "no encontre nada". Corregido al mezclar; el resto del informe quedo
+> intacto.
 
 ## Hallazgos
 
