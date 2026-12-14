@@ -9,7 +9,8 @@ E0 contrato + limpieza (Claude)                         ✅ base de todo
 E1 ─► E4  backend: ventas + numeración + auth
 E2 ─► E5  app: flujo "Nueva venta" + offline
 E3+E4 ─► E6  adaptador de emisión (entorno de pruebas)
-E4+E5+E6 ─► E7  integración real + PDF por WhatsApp
+E6 ─► E7a backend: PDF con QR + emisión real + tope del poller
+E5 ─► E7b app: ver el comprobante y enviarlo por WhatsApp
 ```
 
 Ola 1 (en paralelo): **E1, E1b, E2, E3**. Ninguno depende de otro. ✅ cerrada.
@@ -22,7 +23,10 @@ Ola 4: **E6**, el adaptador de emisión contra el entorno de pruebas de SUNAT.
 ✅ cerrada: PR #4 mezclado el 2026-12-13. Quedó un hallazgo para E7 en
 `docs/pendientes-tecnicos.md` (el poller no se rinde nunca ni avisa).
 
-Ola 5 (siguiente): **E7**, integración real + PDF con QR + envío por WhatsApp.
+Ola 5 (en curso): **E7a** (backend) y **E7b** (app). E7 se partió en dos porque toca
+`backend/` y `app/`, y un entregable no puede cruzar dos carpetas sin romper la regla de
+un agente por carpeta. Van en paralelo: E7b trabaja contra el repositorio falso hasta que
+E7a aterrice.
 
 ---
 
@@ -254,3 +258,107 @@ certificado real (CDT). Todo eso es E7 o después.
 2. **Separá lo que probaste de lo que supusiste.** En el PR, lista aparte: qué corriste
    de verdad, qué mockeaste y qué no llegaste a probar. Prefiero un reporte incompleto y
    cierto a uno completo y falso.
+
+---
+
+## E7a · Backend: PDF con QR, integración real y tope del poller — `Codex` — carpeta `backend/`
+
+**Depende de:** E6 (ya mezclado). Seguís trabajando sobre el paquete `emision/` que
+vos mismo escribiste.
+
+**Alcance:**
+
+1. **`GET /ventas/{id}/pdf`** tal cual el contrato: formatos `A4`, `TICKET_80` y
+   `TICKET_58`, `409` si la venta todavía no tiene número. El ticket es el que más se va
+   a usar: la tienda imprime en térmica, no en hoja.
+2. **El QR.** El contenido lo fija SUNAT y **no lo saques de un blog**: buscá la norma
+   vigente, citá la URL oficial en el PR y pegá la cadena de ejemplo que generás. Son
+   campos separados por `|`, y hay un `|` final que se olvida siempre. Si encontrás
+   normas que se contradicen entre sí (yo encontré tres candidatas: R.S. 300-2014,
+   113-2018 y 193-2020), **decí cuál está vigente y por qué**, o decí que no pudiste
+   determinarlo. Eso último también me sirve.
+3. **Los requisitos mínimos de la representación impresa** salen del **Anexo N.º 1 de la
+   R.S. 114-2019** ([factura](https://ww3.sunat.gob.pe/legislacion/superin/2019/anexoI-114-2019.pdf),
+   [boleta](https://www.sunat.gob.pe/legislacion/superin/2019/anexoII-114-2019.pdf)): es una
+   tabla con una columna **"REPRESENTACIÓN IMPRESA"**; lo marcado ahí es lo que va en el
+   PDF. Ya verifiqué uno: el **campo 62** es la leyenda
+   `"Representación impresa de la factura electrónica"`, marcada solo para la impresa.
+   Revisá la columna campo por campo y listá en el PR los que pusiste.
+4. **Una emisión real contra el beta de SUNAT**, de punta a punta: XML firmado → envío →
+   CDR → PDF con el QR. Usá el RUC de pruebas `20000000001` y las credenciales públicas
+   del beta; **no pidas ni uses datos reales de la tienda**, el repo es público. Pegá en
+   el PR la salida real: el ticket o el CDR que te devolvió SUNAT. Si no lográs llegar,
+   **decilo** — un "no pude por X" es aceptable, un CDR inventado no.
+5. **El tope del poller** (hallazgo de la revisión de E6, está en
+   `docs/pendientes-tecnicos.md`):
+   - Hoy `intentos` se incrementa en todos los caminos y **no se lee en ninguno**, así
+     que un resumen trabado consulta para siempre y nadie se entera, con el plazo legal
+     de 7 días corriendo.
+   - Leé `intentos`: espera creciente, y tras N intentos pasalo a un estado terminal de
+     atención (`REQUIERE_ATENCION` o como lo llames) que quede **consultable**, porque la
+     app lo va a mostrar.
+   - `estado()` hoy mapea a `RECHAZADA` solo `2000–3999`. El rango `0100–1999` de SUNAT
+     cae en el `else` y vuelve a `ENVIADO`, o sea se reconsulta sin fin. Decidí qué hacer
+     con ese rango y **justificalo con la fuente** de los rangos de error.
+
+**Fuera de alcance:** WhatsApp (es E7b), notas de crédito, producción con certificado real.
+
+**Aceptación:**
+- [ ] `.\mvnw.cmd verify` verde contra PostgreSQL real, con la salida pegada y el número
+      de `Skipped` a la vista. Un `BUILD SUCCESS` con tests omitidos no es verificado.
+- [ ] Un test que arma el QR de la boleta real del contrato (total `123.00`) y compara la
+      cadena completa, incluido el `|` final.
+- [ ] Un test del PDF en los tres formatos que verifique que la leyenda y el QR están.
+- [ ] Un test de que tras N intentos el resumen queda en el estado de atención y **deja
+      de consultarse**. Sin este test el entregable no se mezcla.
+- [ ] Un test de que un código del rango `0100–1999` no provoca reconsulta infinita.
+- [ ] La emisión real contra el beta, o la explicación de por qué no.
+
+**Las dos reglas de siempre:** nada de atajos por valor esperado (ningún `if` contra un
+total, RUC o serie de un caso de prueba), y separá en el PR lo que corriste de verdad, lo
+que mockeaste y lo que no llegaste a probar. En E6 hiciste las dos cosas bien; repetilas.
+
+**Y una nueva, de la sesión caída de E6:** **commiteá temprano y seguido**, no al final.
+Tu sesión anterior se murió a mitad del trabajo con todo sin commitear.
+
+---
+
+## E7b · App: ver el comprobante y enviarlo por WhatsApp — `Copilot` — carpeta `app/`
+
+**Depende de:** E5 (ya mezclado). **No esperes a E7a**: trabajá contra el repositorio
+falso, igual que hizo E5. El endpoint `GET /ventas/{id}/pdf` ya está en el contrato.
+
+**Alcance:**
+- Después de guardar una venta, ofrecer **"Ver comprobante"** y **"Enviar por WhatsApp"**.
+- **WhatsApp por compartir, no por API** (decisión del dueño): la app descarga el PDF y lo
+  pasa al selector de compartir de Android con WhatsApp como destino; el dueño elige el
+  contacto y toca enviar. **Nada de WhatsApp Business API**, nada de credenciales de Meta.
+- El mensaje que acompaña al PDF, en español y armado con los datos de la venta: tipo de
+  comprobante, serie-correlativo y total. Sin emojis de más: lo va a leer un cliente.
+- **Los tres casos que no son el felíz**, que es donde esto se cae en la vida real:
+  1. **La venta todavía no tiene número** (el backend devuelve `409`): no hay PDF que
+     compartir. Decilo con un mensaje claro, no con un error crudo.
+  2. **Sin red.** La venta puede estar en la cola offline de E5. No prometas un PDF que
+     no podés traer: ofrecé reintentar cuando haya señal.
+  3. **WhatsApp no instalado.** No puede quedar en un error sin salida: que caiga al
+     selector de compartir genérico.
+- Mostrar el **estado del comprobante ante SUNAT** en la pantalla de la venta: aceptada,
+  rechazada, en cola, o el estado de atención que agrega E7a. Es el dato que el dueño
+  pidió ver, y el que avisa de un problema.
+
+**Fuera de alcance:** el dashboard de Inicio (punto 3 de `docs/pendientes-ui.md`, va
+después), notas de crédito, generar el PDF en el cliente (lo hace el backend).
+
+**Aceptación:**
+- [ ] `flutter analyze` sin hallazgos y `flutter test` verde, con la salida en el PR.
+- [ ] Un test por cada uno de los tres casos de arriba: sin número, sin red, sin WhatsApp.
+      **Sin estos tres el entregable no se mezcla**, porque son los que se van a dar.
+- [ ] Un test de que el mensaje lleva serie-correlativo y total de la venta, no texto fijo.
+- [ ] Probalo en el emulador de Android o decí explícitamente que no lo hiciste.
+      **Ojo:** `context.go()` rompe el botón de atrás en Android (ver
+      `docs/pendientes-ui.md`); usá `context.push()`.
+
+**Dos reglas:** nada de atajos por valor esperado — **y esto te lo digo a vos en
+particular**: en E5 dejaste un `if` que devolvía la respuesta del contrato al reconocer
+el total, con los 18 tests en verde. No lo repitas. Y separá en el PR lo que corriste de
+verdad de lo que no.
