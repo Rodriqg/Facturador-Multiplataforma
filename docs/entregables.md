@@ -555,3 +555,100 @@ del instructivo.
 - Commiteá temprano y seguido.
 - En el PR, separá **"ejecutado de verdad" / "mockeado" / "no probado"**. Acá esa separación
   importa más que nunca, porque media entrega no se puede probar sin la VPS.
+
+---
+
+# Ola 7 — solo frontend, con agente padre
+
+Primera ola con la estructura nueva: **una capa por vez, con un agente padre por capa**
+(ver `skills/orquestar-oleada`). El backend no se toca en esta ola.
+
+**Padre:** Claude, en `app/`. Reparte a Codex y Copilot, revisa lo que vuelve y le entrega al
+arquitecto un resultado verificado, no un diff.
+
+Todo lo de acá salió de **probar la app en un celular contra el backend real**, no de los
+tests. Los 27 tests pasaban y `analyze` estaba limpio con los cuatro problemas adentro.
+
+## E9a · La cola envenenada — **lo primero, bloquea todo lo demás**
+
+`docs/pendientes-tecnicos.md` punto 6. Una venta que el servidor rechaza por regla de negocio
+queda al frente de la cola local para siempre y tapa todas las siguientes. El dueño lo vio
+así: guardó una venta a **Contado** y le salió *"El crédito requiere cuotas"* — el error de
+una venta vieja.
+
+Hay que distinguir **"todavía no" de "nunca"**:
+
+| respuesta | qué hacer |
+|---|---|
+| sin red / timeout | `return`, reintentar — ya está bien |
+| 401 | `return`, pedir login — ya está bien |
+| **4xx de regla (400, 422)** | marcar **esa** venta como rechazada, decir cuál y por qué, y **seguir con el resto de la cola** |
+| 5xx | reintentable, con tope de intentos |
+
+**Criterio bloqueante:** un test donde la cola tiene **dos** ventas, la primera recibe 422 y
+la segunda 201. Tiene que pasar que la segunda llegue igual y que la primera quede marcada.
+Si se rompe el manejo del 422, ese test tiene que fallar.
+
+**Ojo:** es el mismo error de diseño que el poller del resumen diario en la ola 4. Vale
+mirar cómo se resolvió allá (`ResumenTicketWorker`, estado terminal `REQUIERE_ATENCION`)
+antes de inventar otra forma.
+
+## E9b · La pantalla de cuotas
+
+`pendientes-tecnicos.md` punto 4. Hoy `VentaNueva.toJson()` manda `'cuotas': const []`
+hardcodeado y **no existe ninguna interfaz** para cargarlas, aunque el contrato las exige
+desde siempre.
+
+`contrato/modelo-datos.md`: *"`CREDITO` exige `cuotas`. Suma = `total`. La app propone N
+cuotas iguales (el último ajusta los céntimos)"*.
+
+**El detalle que importa y es de plata:** la suma de las cuotas tiene que dar **exacto** el
+total. Con `Decimal`, no con `double`. La última cuota absorbe la diferencia. Caso de prueba
+obligatorio: un total que no divide parejo, como **S/ 211.00 en 3 cuotas** → 70.33 + 70.33 +
+70.34. Que la suma dé 211.00 exacto.
+
+Cuando esto exista, sacar el aviso temporal que puso el arquitecto en `_confirmar`.
+
+## E9c · Los errores de validación, dentro del campo
+
+`pendientes-tecnicos.md` punto 5. Al crear un cliente con documento inválido o sin nombre, el
+mensaje sale **detrás del formulario**, porque usa el `ScaffoldMessenger` de la página y el
+formulario es un `showModalBottomSheet`.
+
+El arreglo no es cambiar el contexto: es **poner el error dentro del campo** (`errorText` o
+`Form` con validadores). Mismo criterio en el formulario de productos.
+
+Reportado por el dueño. Importa porque **un error que no se ve se confunde con "la app no
+responde"**, y ese fue exactamente el síntoma de los otros dos bugs de esta ola.
+
+## E9d · Precio por pie² calculado en vivo — mejora, idea del dueño
+
+Hoy, al agregar un producto por pie², la app precarga **ancho 30 y alto 50** sin que nadie
+los pida, y muestra un precio de S/ 211.00 que no tiene relación con el S/ 126.37 de la
+lista. El número no está mal — `(30×50)/900 × 126.37 = 210.62`, redondeado al paso de S/ 1.00
+→ 211.00 — pero las medidas salen de la nada.
+
+Lo que pidió el dueño, y es el flujo natural de una vidriería:
+
+1. Mostrar el **precio por pie²** del producto, que es lo que la persona conoce.
+2. Campos de ancho y alto **vacíos**, no precargados.
+3. **Calcular en vivo** mientras se tipea: pie², precio sugerido y total.
+4. El precio sugerido se puede pisar a mano — en una vidriería se regatea.
+
+**El cálculo ya existe y no hay que reinventarlo:** el divisor es **900**, no 929.03, y esa
+diferencia de ~3.2% es la merma del corte, a propósito. Está en `contrato/modelo-datos.md`.
+Que la vista previa use la misma regla que el servidor.
+
+---
+
+## Reglas de la ola
+
+- **Solo `app/`.** Nada de `backend/`, `contrato/` ni `despliegue/`. Si algo del backend
+  estorba, se anota, no se toca.
+- **E9a primero.** Mientras la cola esté envenenada no se puede probar nada de lo demás en
+  el celular.
+- Dinero en `Decimal`, nunca `double`. Redondeo `HALF_UP`.
+- Cada arreglo con un test que **falle si se rompe el arreglo**. El padre lo verifica
+  rompiendo el código a propósito, no leyendo el diff.
+- Textos de interfaz en español.
+- Commitear temprano y seguido.
