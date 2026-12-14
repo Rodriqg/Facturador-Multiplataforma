@@ -564,5 +564,58 @@ de vida.
 - **Bug con síntoma engañoso → directo.** Requiere perseguir la causa saltando entre nuestro
   código, el del framework y el del backend, y eso se explica peor de lo que se hace.
 
-Falta el dato que cierra la comparación: **cuánta cuota consumió esta ola.** Ese lo tiene el
-dueño, no yo.
+### El resultado: el mismo costo, y eso refuta la hipótesis
+
+El dueño midió: **la ola 8 consumió otro 9 %, del 9 % al 18 %.** Exactamente lo mismo que las
+olas 6 y 7 juntas, donde se despachó a un padre y a dos trabajadores.
+
+Conviene decirlo sin adornos porque contradice lo que escribí arriba: **despachar no era lo
+caro.** El gasto es mío en los dos casos, y lo genera leer, diagnosticar, verificar y
+documentar — no coordinar. Cambiar quién escribe el código no mueve la aguja.
+
+Y la comparación por lo que se obtuvo es peor todavía para trabajar solo:
+
+| | costo | qué entró |
+|---|---|---|
+| olas 6 + 7, despachando | 9 % | 6 entregables mezclados |
+| ola 8, solo | 9 % | 2 bugs arreglados |
+
+Los dos bugs eran más difíciles que un entregable promedio, así que no es tres veces peor.
+Pero la conclusión se da vuelta: **si el costo es igual, despachar rinde estrictamente más**,
+porque el código se escribe con la cuota de ellos y encima aparece una segunda
+falsificación.
+
+**Lo único que bajaría mi gasto es leer y verificar menos**, que es justo lo que produjo el
+hueco del test de E9d. El 9 % es el precio de la revisión, y la revisión es lo que sostiene
+el producto.
+
+### Qué hace bien cada uno, según este registro y no la intuición
+
+- **Codex genera.** E2 en ~16 min de trabajo real; E9a y E9b en una ronda; manejó el
+  invariante de `Decimal` sin que nadie se lo recordara; reporta sin maquillar. Flojo en la
+  plomería de entrega y se salta requisitos del brief.
+- **Copilot revisa, y es su mejor marca del proyecto.** En E2-verif sacó **2.52 AIC** y
+  encontró el hallazgo que justificó la ola entera: editar perdía `unidad_sunat`, que es lo
+  que se imprime ante SUNAT. Y **no infló el reporte**: un hallazgo y cinco categorías con "no
+  encontré nada", que es lo más difícil de conseguir de un modelo.
+- **Copilot también sirve para UI y configuración** (E8b, E9c, E9d: una ronda cada uno). Lo que
+  nunca hay que darle es **cálculo**: sus dos únicos tests decorativos (E5, E7b) fueron sobre
+  dinero.
+- **A Codex nunca se lo usó de revisor.** Es el hueco del registro.
+
+### La forma que propone el dueño, y por qué conviene darla vuelta
+
+Propuso que yo genere el código y Codex busque mejoras. **Es la combinación más cara de las
+tres**, porque generar es justo lo barato de delegar y lo caro de hacer yo, y porque deja sin
+usar lo único que Codex hace mejor que nadie acá.
+
+Lo que el registro sugiere:
+
+```
+Codex    -> genera (dinero, invariantes, sincronización, backend)
+Copilot  -> revisa lo de Codex, y hace UI y configuración
+Claude   -> contrato, diagnóstico de síntomas engañosos, decisiones, falsificación final
+```
+
+La revisión cruzada entre los dos nunca se probó como arreglo estable — E2-verif fue suelta,
+y fue el mejor resultado del proyecto.
