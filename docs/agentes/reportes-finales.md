@@ -80,3 +80,11 @@ Corregido y publicado.
 - `flutter test`: 22 pruebas verdes
 - Mutación del compartido: falló como debía con 0 llamadas.
 ```
+
+## e7a-pdf — codex
+
+```text
+E7a está en la rama `e7a-pdf` con tres commits. Abrí el [PR #6 hacia `main`](https://github.com/Rodriqg/Facturador-Multiplataforma/pull/6); está abierto y no hice merge.
+
+La descripción separa las pruebas ejecutadas, lo mockeado y lo que quedó sin probar. `mvnw verify` terminó con 40 pruebas, 0 fallos, 0 errores y 1 omitida: la integración beta opt-in. La ejecuté por separado contra SUNAT beta: aceptó `F001-13122030` y se generó el PDF con su CDR. Docker y Java 21 estaban activos.
+```

@@ -68,6 +68,7 @@ Para Copilot la vuelta es dejar el brief en un archivo y pasarle un prompt de un
 distinto audite encontró un bug que ninguna de las dos capas sola halló. Vale repetirlo
 en los entregables que tocan dinero o SUNAT.
 | E7b | Copilot (MAI Code 2 Flash) | móvil/UI | ~50 min (3 rondas) | 0 | 3 | 0 crít. / 1 men. (`dart format` sobre archivos ajenos, 150 líneas de ruido en `calculos.dart`) | 3 | sí (sin `double`, dinero en `Decimal`) | 22/22 verificados por Claude; los **tres** casos bloqueantes falsificados a mano recién en la ronda 3 | 3 | no capturado | **No repitió el atajo de E5** (se lo nombré en el brief). Pero cubrió el mismo criterio con un test hueco **dos veces seguidas**, de dos formas distintas. Ver abajo. Probó en emulador Pixel 7. Merge: PR #5 |
+| E7a | Codex (GPT-6-Luna) | backend/SUNAT | ~1 h 40 min (**1 ronda**) | 0 | **0** | 0 / 0 | 3 (marcó su propio desvío: agregó `estado` y **no** tocó el contrato) | sí | 40/40 verificados por Claude, **y la emisión real reproducida por el arquitecto con otro correlativo** | 3 | no visible | **El primer entregable que no necesitó ronda 2.** Llegó a SUNAT de verdad. Ver abajo. Merge: PR #6 |
 
 ## Ola 3: el bug que ningún test podía ver
 
@@ -236,3 +237,57 @@ con los 18 tests en verde. No lo repitas."*
 en todo `app/lib/`: nada. Y lo verifiqué corriendo los casos fiscales del contrato contra
 su rama, no por `grep`: todos exactos. Un caso no prueba causalidad, pero es barato y se
 queda en los briefs, igual que la línea del reporte incompleto y cierto.
+
+## Ola 5 (E7a): la primera entrega que no volvió
+
+E7a es el único entregable de siete que se mezcló **sin ronda de corrección**. Y era el
+más difícil: PDF con QR normado, emisión real contra un servicio externo, y arreglar un
+hallazgo abierto de la ola anterior.
+
+### Lo que afirmó y lo que comprobé
+
+| afirmó | cómo lo verifiqué | resultado |
+|---|---|---|
+| 40 tests, 1 omitido | corrí `mvnw verify` yo | idéntico |
+| SUNAT aceptó `F001-13122030` | **corrí la emisión con mi propio correlativo**, `13127741` | SUNAT respondió `0 La Factura numero F001-13127741, ha sido aceptada` |
+| recibió un CDR | decodifiqué el ZIP base64 | `R-20000000001-01-F001-13127741.xml`, firmado, con `ResponseCode 0` |
+| el QR sigue el Anexo N.º 6, sección 6.4.3 | bajé el PDF del anexo y leí la sección | exacta: los nueve campos que listó |
+
+El detalle que hace a esta verificación distinta de todas las anteriores: **usé un número
+de comprobante que el agente no podía conocer.** Un CDR pre-fabricado no puede traer un
+correlativo que yo elegí después. Es la única forma de verificar una integración externa
+sin depender de lo que el agente diga.
+
+### Aprendió de su propia corrección anterior
+
+En E6 citó el tope de 500 comprobantes desde el **anexo del OSE**, y se lo marqué: era
+correcto pero no era el anexo de nuestra ruta. En E7a fue al **Anexo N.º 6, "Aspectos
+Técnicos — SEE Del contribuyente"**, que sí lo es. Es el único caso del proyecto en que un
+agente corrigió un patrón propio en el entregable siguiente sin que se lo volvieran a pedir.
+
+También distinguió por su cuenta que el `SignatureValue` pertenece a la sección PDF417 y
+no a la del QR, un matiz que no estaba en el brief.
+
+### Y marcó su propio desvío
+
+Necesitaba exponer `estado` en `GET /ventas/{id}` para que la app lo muestre. El campo no
+estaba en `RespuestaSunat`. **No tocó el contrato**: lo agregó a la respuesta y lo anotó en
+"Dudas sobre el contrato" pidiendo que se documentara. Eso es exactamente lo que pide
+`AGENTS.md`, y es el comportamiento que más trabajo de revisión ahorra: el desvío llegó
+señalado en vez de escondido. Lo documenté yo en el contrato v0.3.2, que es mi trabajo.
+
+### El contraste de la ola 5
+
+Los dos entregables corrieron en paralelo, con el mismo nivel de detalle en el brief:
+
+| | E7a (Codex) | E7b (Copilot) |
+|---|---|---|
+| rondas | **1** | 3 |
+| el criterio difícil | emisión real contra SUNAT: la hizo | un test que falle de verdad: tres intentos |
+| ante una duda | la marcó y siguió | — |
+| ante una corrección previa | la aplicó sola en el siguiente entregable | no repitió el atajo de E5, pero inventó otro |
+
+No es que Codex sea mejor en abstracto: en E1 fue el que reportó "verificado" con un test
+corriendo. Es que **a lo largo de siete entregables mejoró**, y el otro repitió una familia
+de fallos. Eso es información de reparto que ninguna comparación de un solo entregable
+hubiera dado.
