@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'modelos.dart';
 import 'db/base_datos.dart';
 
@@ -13,6 +14,7 @@ abstract interface class Repositorio {
   Future<void> guardarVentaOffline(VentaNueva venta);
   Future<int> contarVentasPendientes();
   Future<void> intentarSincronizar();
+  Future<ResultadoDescargaPdf> descargarPdf(ComprobanteVenta comprobante);
 }
 
 class RepositorioMemoria implements Repositorio {
@@ -173,6 +175,25 @@ class RepositorioMemoria implements Repositorio {
         await db!.marcarSincronizada(item.ventaId);
       }
     }
+  }
+
+  @override
+  Future<ResultadoDescargaPdf> descargarPdf(
+    ComprobanteVenta comprobante,
+  ) async {
+    if (!redActivada) return const ResultadoDescargaPdf.sinRed();
+    if (comprobante.serie == null || comprobante.correlativo == null) {
+      return const ResultadoDescargaPdf.sinNumero();
+    }
+    return ResultadoDescargaPdf.pdf(
+      Uint8List.fromList(
+        utf8.encode(
+          'Comprobante falso ${comprobante.tipoNombre} '
+          '${comprobante.serieCorrelativo} '
+          'Total S/ ${comprobante.total.toStringAsFixed(2)}',
+        ),
+      ),
+    );
   }
 }
 

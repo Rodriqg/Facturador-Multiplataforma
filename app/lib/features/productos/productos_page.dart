@@ -107,42 +107,44 @@ class _ProductosPageState extends ConsumerState<ProductosPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
                     children: [
-              TextField(
-                controller: nombre,
-                decoration: const InputDecoration(labelText: 'Nombre'),
-              ),
-              TextField(
-                controller: codigo,
-                decoration: const InputDecoration(
-                  labelText: 'Código (opcional)',
-                ),
-              ),
-              DropdownButtonFormField<TipoPrecio>(
-                initialValue: tipo,
-                decoration: const InputDecoration(labelText: 'Tipo de precio'),
-                items: const [
-                  DropdownMenuItem(
-                    value: TipoPrecio.POR_UNIDAD,
-                    child: Text('Por unidad'),
-                  ),
-                  DropdownMenuItem(
-                    value: TipoPrecio.POR_PIE2,
-                    child: Text('Por pie²'),
-                  ),
-                ],
-                onChanged: (v) => setModal(() => tipo = v!),
-              ),
-              TextField(
-                controller: precio,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: tipo == TipoPrecio.POR_PIE2
-                      ? 'Precio del pie² (S/)'
-                      : 'Precio por unidad (S/)',
-                ),
-              ),
+                      TextField(
+                        controller: nombre,
+                        decoration: const InputDecoration(labelText: 'Nombre'),
+                      ),
+                      TextField(
+                        controller: codigo,
+                        decoration: const InputDecoration(
+                          labelText: 'Código (opcional)',
+                        ),
+                      ),
+                      DropdownButtonFormField<TipoPrecio>(
+                        initialValue: tipo,
+                        decoration: const InputDecoration(
+                          labelText: 'Tipo de precio',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: TipoPrecio.POR_UNIDAD,
+                            child: Text('Por unidad'),
+                          ),
+                          DropdownMenuItem(
+                            value: TipoPrecio.POR_PIE2,
+                            child: Text('Por pie²'),
+                          ),
+                        ],
+                        onChanged: (v) => setModal(() => tipo = v!),
+                      ),
+                      TextField(
+                        controller: precio,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: tipo == TipoPrecio.POR_PIE2
+                              ? 'Precio del pie² (S/)'
+                              : 'Precio por unidad (S/)',
+                        ),
+                      ),
                     ],
                   ),
                 ),

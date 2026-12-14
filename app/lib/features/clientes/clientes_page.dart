@@ -113,53 +113,57 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
-              children: [
-                DropdownButtonFormField<TipoDocumento>(
-                  initialValue: tipo,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo de documento',
-                  ),
-                  items: TipoDocumento.values
-                      .map(
-                        (t) => DropdownMenuItem(value: t, child: Text(t.name)),
-                      )
-                      .toList(),
-                  onChanged: (v) => setModal(() => tipo = v!),
-                ),
-                if (tipo != TipoDocumento.SIN_DOCUMENTO)
-                  TextField(
-                    controller: documento,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Número de documento',
-                    ),
-                  ),
-                TextField(
-                  controller: nombre,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre o razón social',
-                  ),
-                ),
-                TextField(
-                  controller: direccion,
-                  decoration: const InputDecoration(
-                    labelText: 'Dirección (opcional)',
-                  ),
-                ),
-                TextField(
-                  controller: telefono,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Teléfono (opcional)',
-                  ),
-                ),
-                CheckboxListTile(
-                  value: frecuente,
-                  onChanged: (v) => setModal(() => frecuente = v ?? false),
-                  title: const Text('Cliente frecuente'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ],
+                    children: [
+                      DropdownButtonFormField<TipoDocumento>(
+                        initialValue: tipo,
+                        decoration: const InputDecoration(
+                          labelText: 'Tipo de documento',
+                        ),
+                        items: TipoDocumento.values
+                            .map(
+                              (t) => DropdownMenuItem(
+                                value: t,
+                                child: Text(t.name),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) => setModal(() => tipo = v!),
+                      ),
+                      if (tipo != TipoDocumento.SIN_DOCUMENTO)
+                        TextField(
+                          controller: documento,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Número de documento',
+                          ),
+                        ),
+                      TextField(
+                        controller: nombre,
+                        decoration: const InputDecoration(
+                          labelText: 'Nombre o razón social',
+                        ),
+                      ),
+                      TextField(
+                        controller: direccion,
+                        decoration: const InputDecoration(
+                          labelText: 'Dirección (opcional)',
+                        ),
+                      ),
+                      TextField(
+                        controller: telefono,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Teléfono (opcional)',
+                        ),
+                      ),
+                      CheckboxListTile(
+                        value: frecuente,
+                        onChanged: (v) =>
+                            setModal(() => frecuente = v ?? false),
+                        title: const Text('Cliente frecuente'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ],
                   ),
                 ),
               ),
