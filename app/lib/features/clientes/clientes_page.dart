@@ -91,6 +91,8 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
     final telefono = TextEditingController(text: original?.telefono ?? '');
     var tipo = original?.tipoDocumento ?? TipoDocumento.DNI;
     var frecuente = original?.frecuente ?? false;
+    String? errorNombre;
+    String? errorDocumento;
     final repo = ref.read(repositorioProvider);
     await showModalBottomSheet<void>(
       context: context,
@@ -113,53 +115,59 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
-              children: [
-                DropdownButtonFormField<TipoDocumento>(
-                  initialValue: tipo,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo de documento',
-                  ),
-                  items: TipoDocumento.values
-                      .map(
-                        (t) => DropdownMenuItem(value: t, child: Text(t.name)),
-                      )
-                      .toList(),
-                  onChanged: (v) => setModal(() => tipo = v!),
-                ),
-                if (tipo != TipoDocumento.SIN_DOCUMENTO)
-                  TextField(
-                    controller: documento,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Número de documento',
-                    ),
-                  ),
-                TextField(
-                  controller: nombre,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre o razón social',
-                  ),
-                ),
-                TextField(
-                  controller: direccion,
-                  decoration: const InputDecoration(
-                    labelText: 'Dirección (opcional)',
-                  ),
-                ),
-                TextField(
-                  controller: telefono,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Teléfono (opcional)',
-                  ),
-                ),
-                CheckboxListTile(
-                  value: frecuente,
-                  onChanged: (v) => setModal(() => frecuente = v ?? false),
-                  title: const Text('Cliente frecuente'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ],
+                    children: [
+                      DropdownButtonFormField<TipoDocumento>(
+                        initialValue: tipo,
+                        decoration: const InputDecoration(
+                          labelText: 'Tipo de documento',
+                        ),
+                        items: TipoDocumento.values
+                            .map(
+                              (t) => DropdownMenuItem(
+                                value: t,
+                                child: Text(t.name),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) => setModal(() => tipo = v!),
+                      ),
+                      if (tipo != TipoDocumento.SIN_DOCUMENTO)
+                        TextField(
+                          controller: documento,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: 'Número de documento',
+                            errorText: errorDocumento,
+                          ),
+                        ),
+                      TextField(
+                        controller: nombre,
+                        decoration: InputDecoration(
+                          labelText: 'Nombre o razón social',
+                          errorText: errorNombre,
+                        ),
+                      ),
+                      TextField(
+                        controller: direccion,
+                        decoration: const InputDecoration(
+                          labelText: 'Dirección (opcional)',
+                        ),
+                      ),
+                      TextField(
+                        controller: telefono,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Teléfono (opcional)',
+                        ),
+                      ),
+                      CheckboxListTile(
+                        value: frecuente,
+                        onChanged: (v) =>
+                            setModal(() => frecuente = v ?? false),
+                        title: const Text('Cliente frecuente'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -176,17 +184,34 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: FilledButton(
-                        onPressed: () => _guardar(
-                          ctx,
-                          repo,
-                          original,
-                          tipo,
-                          frecuente,
-                          nombre,
-                          documento,
-                          direccion,
-                          telefono,
-                        ),
+                        onPressed: () {
+                          final errDoc = validarDocumento(tipo, documento.text);
+                          final errNom = nombre.text.trim().isEmpty
+                              ? 'Escribe el nombre del cliente.'
+                              : null;
+                          if (errDoc != null || errNom != null) {
+                            setModal(() {
+                              errorDocumento = errDoc;
+                              errorNombre = errNom;
+                            });
+                            return;
+                          }
+                          setModal(() {
+                            errorDocumento = null;
+                            errorNombre = null;
+                          });
+                          _guardar(
+                            ctx,
+                            repo,
+                            original,
+                            tipo,
+                            frecuente,
+                            nombre,
+                            documento,
+                            direccion,
+                            telefono,
+                          );
+                        },
                         child: const Text('Guardar'),
                       ),
                     ),
@@ -211,13 +236,6 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
     TextEditingController direccion,
     TextEditingController telefono,
   ) async {
-    final error = validarDocumento(tipo, documento.text);
-    if (nombre.text.trim().isEmpty || error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error ?? 'Escribe el nombre del cliente.')),
-      );
-      return;
-    }
     final ahora = DateTime.now().toUtc();
     await repo.guardarCliente(
       clienteConCambiosDelFormulario(

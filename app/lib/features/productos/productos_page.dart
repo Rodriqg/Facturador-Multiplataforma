@@ -84,6 +84,8 @@ class _ProductosPageState extends ConsumerState<ProductosPage> {
       text: original?.precioConIgv.toStringAsFixed(2) ?? '',
     );
     var tipo = original?.tipoPrecio ?? TipoPrecio.POR_UNIDAD;
+    String? errorNombre;
+    String? errorPrecio;
     final repo = ref.read(repositorioProvider);
     await showModalBottomSheet<void>(
       context: context,
@@ -107,42 +109,48 @@ class _ProductosPageState extends ConsumerState<ProductosPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
                     children: [
-              TextField(
-                controller: nombre,
-                decoration: const InputDecoration(labelText: 'Nombre'),
-              ),
-              TextField(
-                controller: codigo,
-                decoration: const InputDecoration(
-                  labelText: 'Código (opcional)',
-                ),
-              ),
-              DropdownButtonFormField<TipoPrecio>(
-                initialValue: tipo,
-                decoration: const InputDecoration(labelText: 'Tipo de precio'),
-                items: const [
-                  DropdownMenuItem(
-                    value: TipoPrecio.POR_UNIDAD,
-                    child: Text('Por unidad'),
-                  ),
-                  DropdownMenuItem(
-                    value: TipoPrecio.POR_PIE2,
-                    child: Text('Por pie²'),
-                  ),
-                ],
-                onChanged: (v) => setModal(() => tipo = v!),
-              ),
-              TextField(
-                controller: precio,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: tipo == TipoPrecio.POR_PIE2
-                      ? 'Precio del pie² (S/)'
-                      : 'Precio por unidad (S/)',
-                ),
-              ),
+                      TextField(
+                        controller: nombre,
+                        decoration: InputDecoration(
+                          labelText: 'Nombre',
+                          errorText: errorNombre,
+                        ),
+                      ),
+                      TextField(
+                        controller: codigo,
+                        decoration: const InputDecoration(
+                          labelText: 'Código (opcional)',
+                        ),
+                      ),
+                      DropdownButtonFormField<TipoPrecio>(
+                        initialValue: tipo,
+                        decoration: const InputDecoration(
+                          labelText: 'Tipo de precio',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: TipoPrecio.POR_UNIDAD,
+                            child: Text('Por unidad'),
+                          ),
+                          DropdownMenuItem(
+                            value: TipoPrecio.POR_PIE2,
+                            child: Text('Por pie²'),
+                          ),
+                        ],
+                        onChanged: (v) => setModal(() => tipo = v!),
+                      ),
+                      TextField(
+                        controller: precio,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: tipo == TipoPrecio.POR_PIE2
+                              ? 'Precio del pie² (S/)'
+                              : 'Precio por unidad (S/)',
+                          errorText: errorPrecio,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -160,15 +168,43 @@ class _ProductosPageState extends ConsumerState<ProductosPage> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: FilledButton(
-                        onPressed: () => _guardar(
-                          ctx,
-                          repo,
-                          original,
-                          nombre,
-                          codigo,
-                          precio,
-                          tipo,
-                        ),
+                        onPressed: () {
+                          Decimal? valor;
+                          try {
+                            valor = Decimal.parse(
+                              precio.text.replaceAll(',', '.'),
+                            );
+                          } catch (_) {
+                            valor = null;
+                          }
+                          final errNombre = nombre.text.trim().isEmpty
+                              ? 'Escribe el nombre del producto.'
+                              : null;
+                          final errPrecio =
+                              valor == null || valor < Decimal.zero
+                              ? 'Escribe un precio válido.'
+                              : null;
+                          if (errNombre != null || errPrecio != null) {
+                            setModal(() {
+                              errorNombre = errNombre;
+                              errorPrecio = errPrecio;
+                            });
+                            return;
+                          }
+                          setModal(() {
+                            errorNombre = null;
+                            errorPrecio = null;
+                          });
+                          _guardar(
+                            ctx,
+                            repo,
+                            original,
+                            nombre,
+                            codigo,
+                            precio,
+                            tipo,
+                          );
+                        },
                         child: const Text('Guardar'),
                       ),
                     ),
@@ -191,21 +227,7 @@ class _ProductosPageState extends ConsumerState<ProductosPage> {
     TextEditingController precio,
     TipoPrecio tipo,
   ) async {
-    Decimal valor;
-    try {
-      valor = Decimal.parse(precio.text.replaceAll(',', '.'));
-    } catch (_) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Escribe un precio válido.')),
-      );
-      return;
-    }
-    if (nombre.text.trim().isEmpty || valor < Decimal.zero) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Completa el nombre y un precio válido.')),
-      );
-      return;
-    }
+    final valor = Decimal.parse(precio.text.replaceAll(',', '.'));
     final ahora = DateTime.now().toUtc();
     await repo.guardarProducto(
       productoConCambiosDelFormulario(
