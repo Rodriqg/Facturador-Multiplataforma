@@ -33,6 +33,23 @@ class TotalesVenta {
 
 Decimal redondear2(Decimal valor) => valor.round(scale: 2);
 
+/// Reparte el total en cuotas de dos decimales; el resto exacto va a la última.
+/// Un N menor que 1 se trata como 1 para evitar una lista vacía.
+List<Decimal> repartirMontosCuotas(Decimal total, int n) {
+  final cantidad = n < 1 ? 1 : n;
+  final montoBase = redondear2(
+    (total / Decimal.fromInt(cantidad))
+        .toDecimal(scaleOnInfinitePrecision: 10),
+  );
+  final cuotas = List<Decimal>.filled(cantidad, montoBase);
+  var sumaAnteriores = Decimal.zero;
+  for (var i = 0; i < cantidad - 1; i++) {
+    sumaAnteriores += cuotas[i];
+  }
+  cuotas[cantidad - 1] = total - sumaAnteriores;
+  return cuotas;
+}
+
 TotalesVenta calcularTotales({
   required Iterable<Decimal> importesConIgv,
 }) {

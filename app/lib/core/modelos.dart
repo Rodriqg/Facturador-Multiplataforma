@@ -133,6 +133,7 @@ class VentaNueva {
     required this.clienteId,
     required this.formaPago,
     required this.items,
+    this.cuotas = const [],
     this.usarDireccion = 'CLIENTE',
     this.observacion,
     this.creadoOfflineEn,
@@ -141,6 +142,7 @@ class VentaNueva {
   final TipoVenta tipo;
   final FormaPago formaPago;
   final List<VentaItemNueva> items;
+  final List<Cuota> cuotas;
   final String usarDireccion;
   final String? observacion;
   final DateTime? creadoOfflineEn;
@@ -150,10 +152,30 @@ class VentaNueva {
     'cliente_id': clienteId,
     'forma_pago': formaPago.name,
     'items': items.map((item) => item.toJson()).toList(),
-    'cuotas': const [],
+    'cuotas': cuotas.map((cuota) => cuota.toJson()).toList(),
     'usar_direccion': usarDireccion,
     'observacion': observacion,
     'creado_offline_en': creadoOfflineEn?.toIso8601String(),
+  };
+}
+
+class Cuota {
+  const Cuota({
+    required this.numero,
+    required this.monto,
+    required this.fechaVencimiento,
+    this.pagadaEn,
+  });
+
+  final int numero;
+  final Decimal monto;
+  final DateTime fechaVencimiento;
+  final DateTime? pagadaEn;
+
+  Map<String, dynamic> toJson() => {
+    'numero': numero,
+    'monto': monto.toStringAsFixed(2),
+    'fecha_vencimiento': fechaVencimiento.toIso8601String().split('T').first,
   };
 }
 
