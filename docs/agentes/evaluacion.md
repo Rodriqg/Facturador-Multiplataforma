@@ -74,7 +74,7 @@ en los entregables que tocan dinero o SUNAT.
 | E9a | Codex (GPT-6-Luna) | app/cola | **1 ronda** | 0 | 0 | 0 / 0 | 3 | sí | test de dos ventas (422 y 201) falsificado por mí | 3 | padre | Reusó el patrón del poller de la ola 4, como le pedí. PR #10 |
 | E9b | Codex (GPT-6-Luna) | app/cuotas | **1 ronda** | 0 | 0 | 0 / 0 | 3 | sí (`Decimal`, la última cuota absorbe el resto) | mis propios casos: 0.01 en 3, 0.03 en 2, 999.99 en 6, todos exactos | 3 | padre | Sacó solo el aviso temporal que yo había puesto. PR #11 |
 | E9c | Copilot (MAI Code 2 Flash) | app/UI | **1 ronda** | 0 | 0 | 0 / 0 | 3 | n/c | **test genuino a la primera**: `testWidgets` con `tap` y `enterText` reales | 3 | padre | Ver abajo: cambió el patrón. PR #9 |
-| E9d | Copilot (MAI Code 2 Flash) | app/UI | **1 ronda** | 0 | 0 | 0 crít. / 1 (abrió el PR contra `e9b-cuotas`, no contra `main`) | 3 | sí (cero `double`) | test por UI; falsificado cambiando el divisor a 929 | 3 | padre | PR #12, que hubo que re-mezclar |
+| E9d | Copilot (MAI Code 2 Flash) | app/UI | **1 ronda** | 0 | 0 | 0 / 0 | 3 | sí (cero `double`) | test por UI; falsificado cambiando el divisor a 929 | 3 | padre | PR #12, apilado sobre `e9b-cuotas` a propósito |
 
 ## Ola 3: el bug que ningún test podía ver
 
@@ -401,18 +401,43 @@ bug.
 La (2) es la que más veces se repitió: **cuando el criterio no se puede fingir, no lo finge.**
 Vale como hipótesis de trabajo para repartir, no como conclusión.
 
-### Lo que la estructura de padre cambió, y lo que no
+### Lo que la estructura de padre cambió
 
-**Lo que cambió:** llegué a revisar cuatro entregables sin haber leído una sola línea mientras
-se escribían. Me llegó un resultado, no un diff en curso.
+Llegué a revisar cuatro entregables sin haber leído una sola línea mientras se escribían. Me
+llegó un resultado, no un diff en curso. Y el padre hizo su propio *break-the-fix* en los
+cuatro, rompiendo por otro lado que yo en dos: en E9d fijó `pie2 = 1.6667` a mano y cayó el
+caso `13×50 → 0.7222` del contrato, donde yo había cambiado el divisor. **Dos
+falsificaciones distintas del mismo arreglo, las dos efectivas.**
 
-**Lo que no:** el padre **no detectó que E9d abrió su PR contra `e9b-cuotas` en vez de
-`main`**. Lo mezclé creyendo que iba a `main`, `gh` dijo MERGED, y E9d no estaba. Lo
-descubrí porque verifiqué que los archivos existieran en vez de confiar en el estado del PR.
+También hizo trabajo de intendencia que yo no habría visto: Codex nombró su rama
+`Rodriqg/e9b` en vez de `e9b-cuotas` y dejó el PR sin abrir; el padre lo corrigió al push.
 
-Eso es un límite de la delegación que conviene anotar: **el padre revisa el contenido, no la
-topología de las ramas.** Para la próxima, el brief del padre tiene que pedir explícitamente
-que verifique `baseRefName == main` en cada PR antes de entregarlos.
+### El error fue mío, no del padre
+
+Primero anoté acá que E9d "abrió su PR contra `e9b-cuotas` en vez de `main`, desviando el
+brief", y que el padre no lo había detectado. **Las dos cosas son falsas y las corrijo.**
+
+El apilado fue deliberado y correcto: E9b y E9d tocan `nueva_venta_page.dart`, y la
+convención del dueño es secuenciar con `--base-branch` en vez de paralelizar. El padre apiló
+#12 sobre `e9b-cuotas`, dejó un comentario de orden en el PR, y **me avisó explícitamente**:
+*"#11 ANTES que #12 … si mezclás #12 antes que #11 traés código de E9b sin revisar."*
+
+No leí ese mensaje antes de mezclar, porque cuando consulté el runtime de Orca estaba caído
+y lo di por perdido. Mezclé #11 y después #12; como #12 seguía apuntando a `e9b-cuotas`,
+entró ahí, `gh` dijo `MERGED` y el entregable **no estaba en `main`**.
+
+Las dos lecciones, que son mías:
+
+1. **Con un PR apilado, mezclar el hijo después del padre lo mete en la rama base vieja.** Hay
+   que retargetear a `main` antes, o verificar `baseRefName`.
+2. **Un mensaje de orquestación pendiente se lee antes de mezclar, no después.** El informe
+   del padre traía el orden de merge escrito. Si Orca no responde, eso es motivo para
+   esperar, no para seguir sin la información.
+
+Y la metá-lección, que ya va tres veces en este documento: **cuando creo que un agente se
+desvió, la causa casi siempre resulta ser mía.** E8b (rama vieja), E8b otra vez (volumen
+rancio), y ahora esta. Conviene invertir la carga de la prueba: antes de anotar una
+desviación, buscar primero qué hice yo.
 
 ### De dónde salieron los cuatro problemas
 

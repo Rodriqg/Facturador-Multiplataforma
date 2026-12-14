@@ -73,10 +73,15 @@ recorrerla.
   Pasó dos veces (E8b y E9c) y las dos veces parecía que el agente había borrado trabajo
   ajeno. **Antes de acusar, correr `git log --oneline main..HEAD -- <archivo>`**: si está
   vacío, el agente no lo tocó.
-- **Verificar que cada PR apunte a `main`.** E9d lo abrió contra `e9b-cuotas`; al mezclarlo
-  entró en esa rama, `gh` dijo `MERGED` y el entregable **no estaba en `main`**. Se comprueba
-  con `gh pr view <n> --json baseRefName`, o verificando que los archivos existan en vez de
-  confiar en el estado del PR.
+- **Un PR apilado se mezcla en su rama base, no en `main`.** Cuando dos entregables tocan el
+  mismo archivo se secuencian con `--base-branch`, así que el segundo apunta al primero. Si
+  mezclás el padre y después el hijo, el hijo entra en la **rama base ya obsoleta**: `gh`
+  dice `MERGED` y el entregable no está en `main`. Pasó con E9d. Hay que retargetear a `main`
+  antes de mezclar, o comprobar `gh pr view <n> --json baseRefName`.
+- **Leer los mensajes de orquestación pendientes antes de mezclar.** El informe del padre de
+  la ola 7 traía el orden de merge y el apilado explicados; lo leí después de mezclar porque
+  el runtime de Orca estaba caído al consultar. Si Orca no responde, eso es motivo para
+  esperar, no para seguir sin la información.
 - **`--dart-define` no entra en una build de `--debug`.** El APK sale con el `defaultValue` de
   `String.fromEnvironment` y la app parece "sin conexión". Se comprueba con
   `grep -a -c "192.168" libapp.so`. Ver `docs/prueba-local.md`.
