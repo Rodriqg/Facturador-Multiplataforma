@@ -82,6 +82,21 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
       ).showSnackBar(const SnackBar(content: Text('Agrega al menos un ítem.')));
       return;
     }
+    // El contrato exige cuotas cuando la forma de pago es CRÉDITO, y todavía
+    // no hay pantalla para cargarlas. Hasta que exista, se avisa en vez de
+    // mandar una venta que el servidor va a rechazar.
+    if (formaPago == FormaPago.CREDITO) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'El crédito exige cuotas y todavía no se pueden cargar. '
+            'Usá Contado por ahora.',
+          ),
+          duration: Duration(seconds: 5),
+        ),
+      );
+      return;
+    }
     if (tipo == TipoVenta.BOLETA &&
         cliente!.tipoDocumento == TipoDocumento.SIN_DOCUMENTO &&
         totales.total > Decimal.parse('700.00')) {
@@ -119,7 +134,20 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
       usarDireccion: cliente!.direccion == null ? 'EMISOR' : 'CLIENTE',
       creadoOfflineEn: DateTime.now().toUtc(),
     );
-    await ref.read(repositorioProvider).guardarVentaOffline(venta);
+    try {
+      await ref.read(repositorioProvider).guardarVentaOffline(venta);
+    } catch (error) {
+      // Sin esto el error se perdía y el botón parecía muerto: la venta
+      // quedaba en la cola local y nadie se enteraba de por qué.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No se pudo registrar la venta: $error'),
+          duration: const Duration(seconds: 6),
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
