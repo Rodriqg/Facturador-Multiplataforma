@@ -1,12 +1,15 @@
 # Estado del proyecto
 
 Dónde quedó todo, para que una sesión nueva arranque sin releer el historial.
-**Última actualización: 2026-12-13**, al cerrar la ola 5.
+**Última actualización: 2026-12-13**, al cerrar la ola 6.
 
 ## En una línea
 
-Ocho entregables mezclados, cinco olas cerradas. **El circuito completo funciona de punta
-a punta contra el entorno de pruebas de SUNAT**: se emite una factura, SUNAT la acepta y
+Diez entregables mezclados, seis olas cerradas. **La app y el backend ya están conectados**
+(E8a) y el backend **se puede desplegar con HTTPS** (E8b). Antes de la ola 6 eran dos
+circuitos que nunca se habían tocado.
+
+El circuito de emisión funciona contra el entorno de pruebas de SUNAT: se emite una factura, SUNAT la acepta y
 devuelve su CDR, se genera el PDF con QR y se comparte por WhatsApp desde el celular.
 Verificado el 2026-12-13 emitiendo `F001-13127741` contra el beta.
 
@@ -26,31 +29,43 @@ Verificado el 2026-12-13 emitiendo `F001-13127741` contra el beta.
 | E6 | adaptador de emisión a SUNAT beta | Codex | #4 |
 | E7a | PDF con QR, emisión real, tope del poller | Codex | #6 |
 | E7b | ver el comprobante y enviarlo por WhatsApp | Copilot | #5 |
+| E8a | conectar la app al backend por HTTP | Codex | #8 |
+| E8b | despliegue con Docker, Caddy y HTTPS | Copilot | #7 |
 
-Contrato en **v0.3.2**. Los seis PR están MERGED; no hay ninguno abierto.
+Contrato en **v0.3.2**. Los ocho PR están MERGED; no hay ninguno abierto.
 
 ## Lo siguiente
 
-No hay ola en curso. Lo que queda, por orden de valor:
+No hay ola en curso. Lo que queda, por orden:
 
-1. **El dashboard de Inicio** (punto 3 de `docs/pendientes-ui.md`). Ya se puede: el dato que
-   más vale mostrar — un comprobante en `REQUIERE_ATENCION`, o sea **no informado a SUNAT
-   con el plazo corriendo** — existe en el contrato desde v0.3.2 y la app ya lo lee.
-2. **Producción.** Requiere dos cosas del dueño, no más código:
-   - Tramitar el **CDT gratuito** de SUNAT (prorrogado hasta 31/12/2027) y crear un
-     **usuario SOL secundario**.
-   - Decidir si sigue la emisión directa (**S/ 0/mes**) o contrata un intermediario. El
-     análisis está en `docs/investigacion/sunat-emision.md` §6, con el matiz que costó
-     entender: un **PSE** sobre la ruta Del Contribuyente arma el mismo resumen diario que
-     armamos nosotros; solo un **OSE** da envío individual con CDR inmediato, y serlo exige
-     300 UIT de capital y carta fianza, así que es un proveedor a contratar, no una opción.
-   Ahora que el circuito anda contra el beta, esta decisión **ya se puede tomar con datos**:
-   el flujo del ticket resultó llevadero.
-3. **Notas de crédito.** Fuera de v0, pero es lo primero que va a hacer falta de verdad:
-   pasados los 7 días de la comunicación de baja, anular exige nota de crédito y hoy no
-   existe en `TipoVenta`.
-4. **Impresión térmica real.** Los formatos `TICKET_80` y `TICKET_58` están hechos y
-   testeados, pero **nadie los imprimió todavía** ni escaneó el QR con un lector.
+1. **Levantar la VPS y probar de verdad.** Es lo único que falta para que la app funcione
+   fuera de la máquina de desarrollo. Seguí `docs/despliegue.md`; las dos trampas conocidas
+   (el firewall de dos capas de Oracle y el volumen con la contraseña vieja) están
+   documentadas ahí. Después, compilar la app con
+   `flutter build apk --dart-define=API_URL=https://<tu-subdominio>/api/v1`.
+2. **Emitir una boleta real contra el beta.** Solo se probó una factura (E7a). La boleta va
+   por resumen diario, con ticket asíncrono, y es **lo que la tienda emite casi siempre**:
+   o sea que el camino probado es el menos frecuente.
+3. **El CDT y el usuario SOL** — trámite del dueño, no hay código que escribir. El
+   certificado es gratuito hasta el 31/12/2027.
+4. **El dashboard de Inicio** (punto 3 de `pendientes-ui.md`). Ya se puede: `REQUIERE_ATENCION`
+   existe en el contrato y la app lo lee.
+5. **Notas de crédito**, y **corregir un documento mal tipeado** (punto 2 de
+   `pendientes-tecnicos.md`).
+6. **Impresión térmica real.** Los formatos están hechos y testeados; nadie los imprimió ni
+   escaneó el QR con un lector.
+
+## Trampas del entorno, agregadas en la ola 6
+
+- **`orca orchestration send` exige `--subject`.** Sin él falla, y si parseás mal el JSON de
+  salida parece que el mensaje llegó cuando el agente quedó esperando en el prompt vacío.
+- **Mezclá `main` en el worktree *después* del último commit de briefs**, no antes. Si no,
+  un `git diff main..HEAD` muestra el brief viejo y parece que el agente tocó archivos
+  ajenos.
+- **`gemini` no tiene CLI instalado** en esta máquina; E3 se hizo por Antigravity. Y **Grok
+  agotó su cuota**. Verificá disponibilidad antes de prometer un reparto.
+- **El backend monta todo bajo `/api/v1`.** Un `curl` a `/auth/login` devuelve 403 sin
+  cuerpo, que no se parece a "ruta equivocada".
 
 ## Pendientes anotados
 
