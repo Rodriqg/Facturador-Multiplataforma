@@ -17,7 +17,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
@@ -52,44 +51,49 @@ public class VentaPdfService {
         var encabezados=jdbc.query("select v.id,v.tipo,v.estado,v.serie,v.correlativo,v.fecha_emision,v.op_gravada,v.igv,v.total,v.observacion, " +
                         "c.tipo_documento,c.numero_documento,c.nombre,c.direccion " +
                         "from venta v join cliente c on c.id=v.cliente_id where v.id=?",
-                (rs,n)->new Cabecera(rs.getObject("id",UUID.class),rs.getString("tipo"),rs.getString("estado"),rs.getString("serie"),
+                (rs,n)->new Representacion(rs.getString("tipo"),rs.getString("serie"),
                         (Integer)rs.getObject("correlativo"),rs.getObject("fecha_emision",LocalDate.class),rs.getBigDecimal("op_gravada"),
                         rs.getBigDecimal("igv"),rs.getBigDecimal("total"),rs.getString("observacion"),rs.getString("tipo_documento"),
                         rs.getString("numero_documento"),rs.getString("nombre"),rs.getString("direccion")) ,id);
         if (encabezados.isEmpty()) throw new java.util.NoSuchElementException("No se encontró la venta");
-        Cabecera venta=encabezados.getFirst();
+        Representacion venta=encabezados.getFirst();
         if (venta.serie()==null || venta.correlativo()==null || venta.fecha()==null)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"La venta aún no tiene número asignado");
-        List<Item> items=jdbc.query("select descripcion,unidad_sunat,cantidad,precio_unitario_con_igv,importe_con_igv,valor_venta,igv from venta_item where venta_id=? order by id",
-                (rs,n)->new Item(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7)),id);
+        List<Detalle> items=jdbc.query("select descripcion,unidad_sunat,cantidad,precio_unitario_con_igv,importe_con_igv,valor_venta,igv from venta_item where venta_id=? order by id",
+                (rs,n)->new Detalle(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7)),id);
         String digest=digestValorResumen(id);
+        return representar(venta,items,formato,digest);
+    }
+
+    public byte[] representar(Representacion venta,List<Detalle> items,String formato,String digest) {
         String qr=contenidoQr(new DatosQr(rucEmisor,venta.tipo().equals("FACTURA")?"01":"03",venta.serie(),
                 String.valueOf(venta.correlativo()),venta.igv(),venta.total(),venta.fecha(),codigoDocumento(venta.tipoDocumento()),
                 venta.numeroDocumento(),digest));
-        return render(venta,items,formato,qr,digest);
+        return render(venta,items,formato,qr);
     }
 
-    static String contenidoQr(DatosQr d) {
+    public static String contenidoQr(DatosQr d) {
         return String.join("|",campo(d.ruc()),campo(d.tipoComprobante()),campo(d.serie()),campo(d.numero()),
                 formato(d.igv()),formato(d.total()),d.fecha()==null?"":d.fecha().toString(),campo(d.tipoDocumentoAdquirente()),
                 campo(d.numeroDocumentoAdquirente()),campo(d.valorResumen()))+"|";
     }
 
-    private byte[] render(Cabecera v,List<Item> items,String formato,String qr,String digest) {
+    private byte[] render(Representacion v,List<Detalle> items,String formato,String qr) {
         boolean ticket=!formato.equals("A4");
         float width=formato.equals("TICKET_58")?164.41f:formato.equals("TICKET_80")?226.77f:PDRectangle.A4.getWidth();
         float margin=ticket?10:42, font=ticket?8:10, leading=ticket?11:15;
         List<String> lines=new ArrayList<>();
         add(lines,razonSocial); add(lines,nombreComercial); add(lines,"RUC "+campo(rucEmisor)); add(lines,direccionEmisor); add(lines,ubigeo);
         add(lines,v.tipo().equals("FACTURA")?"FACTURA ELECTRÓNICA":"BOLETA DE VENTA ELECTRÓNICA");
-        add(lines,"N.º "+v.serie()+"-"+v.correlativo()); add(lines,"Fecha de emisión: "+v.fecha()); add(lines,"Moneda: PEN");
+        add(lines,"Nro. "+v.serie()+"-"+String.format(java.util.Locale.ROOT,"%08d",v.correlativo()));
+        add(lines,"Fecha de emisión: "+v.fecha()); add(lines,"Moneda: PEN");
         add(lines,"Cliente: "+v.nombreCliente());
         if(v.numeroDocumento()!=null) add(lines,etiquetaDocumento(v.tipoDocumento())+": "+v.numeroDocumento());
         if(v.direccionCliente()!=null && !v.direccionCliente().isBlank()) add(lines,"Dirección: "+v.direccionCliente());
         add(lines,""); add(lines,"DETALLE");
-        for(Item item:items) {
+        for(Detalle item:items) {
             add(lines,item.descripcion());
-            add(lines,item.cantidad().stripTrailingZeros().toPlainString()+" "+unidad(item.unidad())+" x S/ "+formato(item.precio())+
+            add(lines,item.cantidad().stripTrailingZeros().toPlainString()+" "+unidad(item.unidad())+" x S/ "+formatoUnitario(item.precio())+
                     " = S/ "+formato(item.importe()));
         }
         add(lines,""); add(lines,"Op. gravada: S/ "+formato(v.opGravada())); add(lines,"IGV: S/ "+formato(v.igv()));
@@ -104,10 +108,9 @@ public class VentaPdfService {
             float y=height-margin-font;
             PDPage page=new PDPage(pageSize); doc.addPage(page);
             PDPageContentStream content=new PDPageContentStream(doc,page);
-            int pageIndex=0;
             for(String raw:lines) for(String line:wrap(raw,width-2*margin,font)) {
-                if(!ticket && y<margin+qrSize+leading) { content.close(); page=new PDPage(pageSize);doc.addPage(page);content=new PDPageContentStream(doc,page);pageIndex++;y=height-margin-font; }
-                content.beginText();content.setFont(line.startsWith("FACTURA")||line.startsWith("BOLETA")||line.startsWith("N.º ")||line.equals("DETALLE")?BOLD:REGULAR,font);
+                if(!ticket && y<margin+qrSize+leading) { content.close(); page=new PDPage(pageSize);doc.addPage(page);content=new PDPageContentStream(doc,page);y=height-margin-font; }
+                content.beginText();content.setFont(line.startsWith("FACTURA")||line.startsWith("BOLETA")||line.startsWith("Nro. ")||line.equals("DETALLE")?BOLD:REGULAR,font);
                 content.newLineAtOffset(margin,y);content.showText(line);content.endText();y-=leading;
             }
             if(!ticket && y<margin+qrSize+leading) { content.close();page=new PDPage(pageSize);doc.addPage(page);content=new PDPageContentStream(doc,page);y=height-margin-font; }
@@ -123,10 +126,14 @@ public class VentaPdfService {
     private String digestValorResumen(UUID id) {
         var xmls=jdbc.query("select xml_firmado from emision_documento where venta_id=?",(rs,n)->rs.getBytes(1),id);
         if(xmls.isEmpty()) return "";
+        return valorResumen(xmls.getFirst());
+    }
+
+    public static String valorResumen(byte[] xmlFirmado) {
         try {
             var factory=javax.xml.parsers.DocumentBuilderFactory.newInstance(); factory.setNamespaceAware(true);
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true);
-            var document=factory.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(xmls.getFirst()));
+            var document=factory.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(xmlFirmado));
             var digest=document.getElementsByTagNameNS("*","DigestValue");
             return digest.getLength()==0?"":digest.item(0).getTextContent().trim();
         } catch(Exception e) { throw new IllegalStateException("No se pudo leer el valor resumen del XML firmado",e); }
@@ -158,11 +165,12 @@ public class VentaPdfService {
     private static String unidad(String unidad) { return unidad==null||unidad.equals("UNIDAD")?"":unidad; }
     private static String campo(String value) { return value==null?"":value; }
     private static String formato(BigDecimal value) { return value==null?"":value.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString(); }
+    private static String formatoUnitario(BigDecimal value) { return value==null?"":value.stripTrailingZeros().toPlainString(); }
     private static void add(List<String> lines,String value) { if(value!=null&&!value.isBlank()) lines.add(value); }
 
-    record DatosQr(String ruc,String tipoComprobante,String serie,String numero,BigDecimal igv,BigDecimal total,
+    public record DatosQr(String ruc,String tipoComprobante,String serie,String numero,BigDecimal igv,BigDecimal total,
                    LocalDate fecha,String tipoDocumentoAdquirente,String numeroDocumentoAdquirente,String valorResumen) { }
-    private record Cabecera(UUID id,String tipo,String estado,String serie,Integer correlativo,LocalDate fecha,BigDecimal opGravada,
+    public record Representacion(String tipo,String serie,Integer correlativo,LocalDate fecha,BigDecimal opGravada,
             BigDecimal igv,BigDecimal total,String observacion,String tipoDocumento,String numeroDocumento,String nombreCliente,String direccionCliente) { }
-    private record Item(String descripcion,String unidad,BigDecimal cantidad,BigDecimal precio,BigDecimal importe,BigDecimal valorVenta,BigDecimal igv) { }
+    public record Detalle(String descripcion,String unidad,BigDecimal cantidad,BigDecimal precio,BigDecimal importe,BigDecimal valorVenta,BigDecimal igv) { }
 }

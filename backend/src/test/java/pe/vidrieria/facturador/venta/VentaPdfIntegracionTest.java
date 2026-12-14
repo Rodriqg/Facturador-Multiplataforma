@@ -21,6 +21,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties={"facturador.jwt-secret=pdf-tests-secret-that-is-longer-than-32-bytes",
@@ -71,6 +72,17 @@ class VentaPdfIntegracionTest {
     @Test void ventaSinNumeroDevuelve409() throws Exception {
         mvc.perform(get("/api/v1/ventas/{id}/pdf",pendiente).accept(MediaType.APPLICATION_PDF))
                 .andExpect(status().isConflict());
+    }
+
+    @Test void estadoTerminalDelResumenSeConsultaEnElDetalleDeVenta() throws Exception {
+        UUID resumen=UUID.randomUUID();
+        jdbc.update("insert into resumen_diario(id,fecha_emision,correlativo,estado,nombre_archivo,xml_firmado,intentos) " +
+                "values (?,current_date,1,'REQUIERE_ATENCION','rc.xml',?,8)",resumen,new byte[]{1});
+        jdbc.update("insert into resumen_diario_venta(resumen_id,venta_id) values(?,?)",resumen,numerada);
+
+        mvc.perform(get("/api/v1/ventas/{id}",numerada))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sunat.estado").value("REQUIERE_ATENCION"));
     }
 
     private void insertarVenta(UUID id,UUID cliente,String estado,String serie,Integer correlativo) {
