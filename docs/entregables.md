@@ -652,3 +652,111 @@ Que la vista previa use la misma regla que el servidor.
   rompiendo el código a propósito, no leyendo el diff.
 - Textos de interfaz en español.
 - Commitear temprano y seguido.
+
+---
+
+# Ola 9 — backend. Codex genera, Copilot lo revisa
+
+Primera ola con **revisión cruzada estable**: Codex escribe y Copilot audita lo que Codex
+escribió. Nunca se probó así; la única revisión suelta (E2-verif, Copilot) fue el mejor
+resultado del proyecto.
+
+**Solo backend.** Nadie toca `app/` ni `contrato/` en esta ola.
+
+## E11a — Codex — una boleta real contra el beta de SUNAT, por resumen diario
+
+**Rama:** exactamente `e11a-boleta-resumen`. No `Usuario/e11a`.
+**Carpeta:** solo `backend/`.
+
+### Por qué esto
+
+`SunatBetaIntegrationTest.envioRealAlBetaDevuelveCdr` prueba **una factura** (`F001`,
+`enviarFactura`) contra el beta real. **La boleta nunca se probó**, y es lo que la vidriería
+emite casi siempre. La boleta no va suelta: va por **resumen diario**, que devuelve un
+**ticket** y después se consulta. O sea que el camino probado es el menos frecuente, y el
+frecuente tiene dos pasos más que nadie ejerció.
+
+El código ya existe: `GeneradorXmlSunat.resumen(ResumenDiario)`,
+`SunatDirectoAdapter.enviarResumen(Resumen)` y `consultarResumen(String ticket)`,
+`ResumenTicketWorker`, `PreparadorResumenesDiarios`. **No hay que escribir el mecanismo: hay
+que demostrar que funciona de verdad.**
+
+### Qué entregar
+
+Un test de integración al lado del que ya existe, con la misma forma: apagado por defecto y
+encendido con `-Dsunat.beta=true`, cert P12 descartable hecho con `keytool` como ya hace
+`envioRealAlBetaDevuelveCdr`, credenciales `MODDATOS`/`MODDATOS`, endpoint
+`https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService`.
+
+El test tiene que:
+
+1. Generar al menos **dos boletas** `B001` con `GeneradorXmlSunat.Boleta`.
+2. Armar el resumen con `GeneradorXmlSunat.resumen(...)` y firmarlo con `FirmadorXmlSunat`.
+3. `enviarResumen(...)` y **obtener un ticket real de SUNAT**.
+4. `consultarResumen(ticket)` hasta que responda, y afirmar que el CDR llega con
+   **ResponseCode 0**.
+5. **Imprimir el ticket y el nombre del archivo del CDR** en la salida del test.
+
+### Criterio bloqueante
+
+**SUNAT devuelve un ticket y el CDR trae ResponseCode 0, y el ticket queda impreso en la
+salida.** Un ticket lo asigna SUNAT: no se puede inventar ni dejar fijo en el código. Si el
+test pasa sin que SUNAT haya contestado, no sirve.
+
+Si el beta está caído, **decílo en el PR con el error exacto**. No simules la respuesta para
+que el test pase: un reporte honesto vale más que un test verde (lo escribo porque en E9a
+reportaste "pendiente" en vez de fingir, y eso estuvo bien).
+
+### Reglas
+
+- Dinero en `BigDecimal`, redondeo `HALF_UP`. Nada de `double`.
+- No toques `contrato/`, `app/` ni `despliegue/`.
+- Si algo del contrato no cuadra, anotalo en "Dudas sobre el contrato" del PR.
+
+### Ritual de git, que no es opcional
+
+```
+- Rama: `e11a-boleta-resumen`.
+- Al terminar: hacé push y **abrí el PR** hacia `main`. Entregar no es dejar el código probado.
+```
+
+## E11b — Copilot — auditaría de E11a
+
+**No empieza hasta que E11a tenga PR abierto.**
+**Rama:** `e11b-auditoria`. Solo podés escribir en `docs/investigacion/`.
+
+### Qué es esto
+
+Auditar lo que entregó Codex en E11a. **No arregles nada.** Si encontrás algo, se describe;
+lo arregla él o lo arreglo yo.
+
+Esta forma ya te funcionó una vez: en E2-verif encontraste que editar un cliente perdía
+`unidad_sunat`, que es lo que se imprime ante SUNAT. Fue el mejor hallazgo del proyecto, y lo
+fue porque **corriste cosas y mediste**, en vez de leer el código y opinar.
+
+### Cómo
+
+Para cada categoría, **corré algo y reportá lo que midió**, no lo que te parece:
+
+1. **¿El test prueba lo que dice?** Rompé el arreglo a propósito y corré el test. Si pasa
+   igual, el test no prueba nada: eso es un hallazgo.
+2. **¿El ticket es real?** Verificá que no haya ningún ticket fijo en el código ni respuesta
+   simulada. Mostrá el grep.
+3. **Dinero:** buscá `double` y `float` en lo que agregó. Mostrá el conteo.
+4. **¿Tocó lo que no debía?** `git diff --name-only main..HEAD`. Si hay algo fuera de
+   `backend/`, es un hallazgo.
+5. **El resto del suite:** corré `mvnw verify` y poné el número exacto de tests.
+6. **Cualquier otra cosa** que te llame la atención.
+
+### Lo que más importa del reporte
+
+**Si en una categoría no encontraste nada, escribí "no encontré nada".** En E2-verif pusiste
+un hallazgo y cinco "no encontré nada", y eso es exactamente lo que se busca. Un reporte con
+seis hallazgos inventados vale menos que uno con cero reales.
+
+### Ritual de git
+
+```
+- Rama: `e11b-auditoria`. El informe va en `docs/investigacion/auditoria-e11a.md`.
+- Al terminar: push y **abrí el PR**.
+```
