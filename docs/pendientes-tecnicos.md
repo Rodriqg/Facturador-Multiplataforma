@@ -140,3 +140,42 @@ para el formulario de productos.
 
 Reportado por el dueño probando en el celular, y vale anotar por qué importa: un error que
 no se ve se confunde con "la app no responde".
+
+---
+
+### 6. Una venta rechazada bloquea la cola entera — **abierto, el más grave**
+
+Encontrado por el dueño: con forma de pago **Contado** la app igual decía
+*"No se pudo registrar la venta: El crédito requiere cuotas"*.
+
+La causa no es la venta nueva: es la **vieja**. `intentarSincronizar` recorre la cola local
+en orden y, ante un rechazo que no sea 401 ni falta de red, **lanza y corta el lote**:
+
+```dart
+for (final pendiente in await db.leerPendientes()) {
+  try { await _dio.post('ventas', ...); }
+  on DioException catch (error) {
+    if (_sinConexion(error)) return;
+    if (error.response?.statusCode == 401) return;
+    throw _errorApi(error);        // mata el lote entero
+  }
+}
+```
+
+Una venta que el servidor **nunca** va a aceptar (un 4xx de regla de negocio, no un problema
+de red) queda al frente de la cola para siempre y tapa todas las que vienen detrás. El
+usuario ve el error de la venta vieja mientras cree que es de la nueva.
+
+En el mostrador: una venta mal cargada frena en silencio todo lo que se emita después.
+
+**Lo que hay que distinguir**, y hoy no se distingue:
+
+| respuesta | qué significa | qué hacer |
+|---|---|---|
+| sin red / timeout | reintentable | `return`, se reintenta después — **ya está bien** |
+| 401 | falta sesión | `return`, pedir login — **ya está bien** |
+| 4xx de regla (422, 400) | **nunca** va a entrar así | marcar esa venta como `RECHAZADA`, avisar cuál, y **seguir con el resto de la cola** |
+| 5xx | del servidor | reintentable, con tope |
+
+Es el mismo error de diseño que el poller del resumen diario en la ola 4: **no distinguir
+"todavía no" de "nunca"**. Allá era un reintento infinito; acá es un bloqueo infinito.

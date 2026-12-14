@@ -210,3 +210,35 @@ el paso que más bugs ha atrapado.
 Mezclar y verificar pasan el mismo día; el reloj no. Si quieres una regla automática,
 ponla **generosa** (dos semanas tras la fusión) y solo como red para lo que se te olvide,
 nunca como el mecanismo principal.
+
+## Una capa por vez, con un agente padre por capa
+
+Regla del dueño, decidida el 2026-12-13 después de la ola 6, y vale aunque el orquestador
+tenga contexto de sobra.
+
+**No mezclar backend y frontend en la misma ola.** Aunque los entregables no se pisen de
+archivos — `backend/` y `app/` son carpetas distintas — sí se pisan en la cabeza de quien
+revisa: son dos modelos mentales, dos juegos de herramientas, dos formas de verificar. El
+orquestador termina analizando el doble y recordando la mitad.
+
+**La forma que funciona:**
+
+```
+orquestador (vos)
+  └─ agente padre de UNA capa  (Claude, con contexto de esa capa)
+       ├─ trabajador (Codex)
+       └─ trabajador (Copilot)
+```
+
+El padre conoce su capa y nada más. Reparte a los trabajadores, revisa lo que vuelve, y le
+entrega al orquestador un resultado, no un diff. El orquestador sostiene el contrato, el
+estado y la evaluación — no el detalle de las dos capas a la vez.
+
+**Por qué importa más de lo que parece.** En la ola 6, backend y app salieron a la vez y las
+dos entregas estaban bien. El problema apareció **entre** ellas, y tardó en verse porque
+revisar las dos capas a la vez consume la atención que hacía falta para mirar la costura. Es
+el mismo patrón que ya había aparecido dos veces: lo que falla no es el entregable, es lo
+que nadie pidió.
+
+**Corolario:** si una ola necesita tocar las dos capas, va en dos olas. Primero la que
+desbloquea a la otra.

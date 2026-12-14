@@ -35,3 +35,6 @@ quien arme las skills). Van marcados con una cita al inicio de la sección:
 
 Las dos secciones se referencian entre sí: la limpieza va después de ese paso 5, porque
 ese paso necesita el worktree del agente vivo.
+- **Una capa por vez, con un agente padre por capa** (`orquestar-oleada`): decidido por el
+  dueño tras la ola 6. Falta probarlo: hasta ahora el orquestador repartió siempre plano,
+  sin padres por capa.
