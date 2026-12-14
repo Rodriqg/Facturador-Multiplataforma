@@ -4,4 +4,9 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Agregado por el arquitecto: permite HTTP en claro SOLO hacia el backend
+         de desarrollo en la red local, y SOLO en compilaciones de debug.
+         Ver docs/prueba-local.md y res/xml/network_security_config.xml. -->
+    <application android:networkSecurityConfig="@xml/network_security_config" />
 </manifest>

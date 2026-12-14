@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Permite HTTP en claro UNICAMENTE hacia el backend de desarrollo en la red
+  local, y UNICAMENTE en compilaciones de debug.
+
+  Esto vive en src/debug/ a proposito: la build de release no lo incluye, asi
+  que un APK publicado no puede hablar en claro con nada. No usamos
+  android:usesCleartextTraffic="true", que lo habilitaria contra todo Internet.
+
+  Si cambia la IP de la maquina (DHCP), hay que cambiarla aca tambien.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- la maquina de desarrollo en la LAN -->
+        <domain includeSubdomains="false">192.168.0.203</domain>
+        <!-- el host visto desde el emulador de Android -->
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

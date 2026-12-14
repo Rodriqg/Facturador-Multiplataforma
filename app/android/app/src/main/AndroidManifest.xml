@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- La app habla con el backend por HTTPS. Sin esto, una build de release
+         no puede hacer ninguna llamada de red: el permiso de INTERNET solo
+         estaba declarado en src/debug/, que release no incluye. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
     <application
         android:label="Facturador"
         android:name="${applicationName}"

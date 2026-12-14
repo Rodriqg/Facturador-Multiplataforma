@@ -1,0 +1,16 @@
+# Solo para probar en la red local, desde un celular.
+# No reemplaza al compose de produccion: lo complementa.
+#
+#   docker compose -f despliegue/docker-compose.yml \
+#                  -f despliegue/docker-compose.local.yml up -d
+#
+# Publica el backend directo en el 8080 de esta maquina para que el celular
+# le pegue por IP. Caddy no se usa: en una red local no hay dominio ni
+# certificado posible, asi que el trafico va en claro y por eso la app de
+# debug lleva una excepcion acotada a esta IP.
+services:
+  backend:
+    ports:
+      - "8080:8080"
+  caddy:
+    profiles: ["no-levantar-en-local"]
