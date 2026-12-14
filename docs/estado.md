@@ -42,17 +42,26 @@ La app: **39/39 tests**, `analyze` limpio, con los cuatro entregables de la ola 
 
 ## Lo siguiente
 
-1. **Volver a probar el flujo completo en el celular.** Es lo primero. La ola 7 arregló los
-   cuatro problemas que salió a la luz la primera prueba, pero **nadie volvió a recorrerlo
-   entero después**. Lo que sigue sin verificarse nunca: que el **PDF con QR abra en el
-   celular** y que **compartir por WhatsApp funcione**. El PDF se probó contra SUNAT, pero
-   nadie lo vio en una pantalla.
-2. **Emitir una boleta real contra el beta.** Solo se probó una factura (E7a). La boleta va
-   por resumen diario, con ticket asíncrono, y es **lo que la tienda emite casi siempre**:
-   el camino probado es el menos frecuente.
+1. **Volver a probar el flujo completo en el celular.** Sigue siendo lo primero, y la prueba
+   del 14/12 mostró por qué: el **PDF con QR y compartir por WhatsApp todavía no se vieron
+   nunca en una pantalla**, porque la app ni siquiera llega a pedirlos. El dueño probó y le
+   salió "La venta todavía no tiene número fiscal".
+
+   **El backend está sano** (lo verifiqué: el PDF sale `HTTP 200, 2566 bytes`, la venta
+   tiene `serie=B001 correlativo=1 fecha_emision=2026-12-14`, y el celular alcanza el
+   servidor). La causa es de la app y es **un solo hueco con tres síntomas**: no guarda
+   `serie` ni `correlativo` en la base local, la pantalla del comprobante es una foto
+   inmutable que no se refresca, y `intentarSincronizar()` corre una sola vez al abrir.
+   Por eso una venta que quedó en cola **no se recupera nunca**. Lo arregla E12 (ola 10).
+2. ~~**Emitir una boleta real contra el beta.**~~ **Hecho en E11a (ola 9).** Boleta aceptada
+   por el beta por resumen diario. Verificado dos veces con correlativos distintos:
+   `ResponseCode=0`. La prueba de romper la validó SUNAT, que rechazó con
+   `2992 ... Tasa del tributo faltante para código 1000`. De paso salieron dos bugs de
+   producción que solo aparecen recorriendo el camino real (ver `evaluacion.md`, ola 9).
 3. **La VPS.** `docs/despliegue.md` está listo y probado en local. Falta levantarla.
 4. **El CDT y el usuario SOL** — trámite del dueño, gratuito hasta el 31/12/2027.
-5. **El dashboard de Inicio** (`pendientes-ui.md` punto 3).
+5. **El dashboard de Inicio** (`pendientes-ui.md` punto 3). E12 le agrega el acceso al
+   historial y el contador de pendientes, que es la parte que más falta hace.
 6. **Notas de crédito**, y el pendiente 2 (corregir un documento mal tipeado).
 7. **Impresión térmica real**: los formatos están hechos y testeados, nadie los imprimió.
 
