@@ -508,3 +508,61 @@ que lo encontró el dueño y no yo. La conclusión para el método es incómoda 
 La del medio y la última las corregí antes de escribir nada en un PR. La primera ya me había
 pasado en la ola 6 con E8b, así que **va a `docs/estado.md` como trampa del entorno**, no como
 anécdota.
+
+## Ola 8 (E10): el arquitecto trabajando directo, sin despachar a nadie
+
+El dueño pidió el experimento al revisar el costo: **las olas 6 y 7, con agente padre más
+Codex y Copilot, le consumieron el 9 % de su cuota de 5 h** solo en orquestación y revisión.
+La pregunta fue literal: *"¿qué pasaría si solo te orquestas tú mismo?"*
+
+Dos bugs que él mismo encontró en el celular, arreglados sin lanzar un solo agente.
+
+### Lo que cambió respecto a despachar
+
+**Más rápido en el diagnóstico, y por una razón concreta:** el primer bug no se resolvió
+leyendo nuestro código sino **leyendo el código de Flutter en el disco**. La pantalla roja
+decía `framework.dart:6268`, así que fui a esa línea del SDK y resultó ser
+`InheritedElement.debugDeactivated()` con `assert(_dependents.isEmpty)`. Eso descartó de
+entrada toda la familia de hipótesis equivocadas. Un agente despachado habría necesitado que
+alguien le dijera que podía hacer eso.
+
+**El assert no era la causa.** Reproducir en un test mostró una excepción anterior: *"A
+TextEditingController was used after being disposed"*. El `await` de `showModalBottomSheet`
+resuelve cuando **arranca** el cierre, no cuando termina. Esa es la clase de cosa que un
+brief no puede anticipar, porque el síntoma reportado apunta a otro lado.
+
+**Sin ida y vuelta.** No hubo mensaje de despacho, ni espera, ni ronda de corrección, ni
+rescate de informe. Para dos bugs chicos y ya localizados, el despacho es sobrecarga pura.
+
+### Lo que se pierde
+
+- **No hay segundo par de ojos.** En las olas 6 y 7 el padre rompió los arreglos por un lado
+  distinto al mío y las dos falsificaciones sirvieron. Acá rompí yo, una sola vez por bug.
+- **No hay datos nuevos de agentes.** Esta ola no mide a nadie salvo a mí.
+- **El sesgo de autor queda sin contrapeso:** yo escribí el arreglo y yo escribí su test.
+
+### Por qué el bug 1 pasó la ola 7
+
+Vale como crítica a mi propia revisión, no a Copilot. **El test de E9d muestra la sugerencia
+pero nunca la usa.** Verifica el cálculo (`1.6667`) y que el precio sugerido aparezca; no
+toca `Usar sugerido` ni cierra la hoja.
+
+Yo lo falsifiqué cambiando el divisor y falló, así que lo di por bueno. **Un test puede ser
+genuino y cubrir lo que no se rompe.** Lo que faltaba no era rigor en la falsificación, era
+preguntarse *¿qué hace el usuario con esto?* — y la respuesta era "lo toca", justo lo único
+que el test no hacía.
+
+**Para los próximos briefs:** pedir que el test **ejecute la acción**, no solo que compruebe
+lo que se muestra. Y cerrar la pantalla al final, que es donde aparecen los errores de ciclo
+de vida.
+
+### Conclusión provisoria sobre cuándo despachar
+
+- **Trabajo chico y ya diagnosticado → directo.** El despacho cuesta más de lo que ahorra.
+- **Varios entregables paralelos de verdad → despachar.** Es donde la ola 7 rindió: cuatro en
+  una ronda.
+- **Bug con síntoma engañoso → directo.** Requiere perseguir la causa saltando entre nuestro
+  código, el del framework y el del backend, y eso se explica peor de lo que se hace.
+
+Falta el dato que cierra la comparación: **cuánta cuota consumió esta ola.** Ese lo tiene el
+dueño, no yo.
