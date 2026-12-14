@@ -89,9 +89,11 @@ public class SunatDirectoAdapter implements EmisionPort {
     }
     private Respuesta respuesta(SunatResponse r, String ticket) {
         var meta = r.getMetadata();
-        boolean accepted = r.getStatus() == io.github.project.openubl.xsender.models.Status.ACEPTADO;
+        var status = r.getStatus();
+        boolean accepted = status == io.github.project.openubl.xsender.models.Status.ACEPTADO;
         byte[] cdr = r.getSunat() == null ? null : r.getSunat().getCdr();
-        return new Respuesta(meta == null || meta.getResponseCode() == null ? r.getStatus().name() : meta.getResponseCode().toString(),
-                meta == null ? r.getStatus().name() : meta.getDescription(), ticket, cdr, accepted);
+        String fallback = status == null ? "EN_PROCESO" : status.name();
+        return new Respuesta(meta == null || meta.getResponseCode() == null ? fallback : meta.getResponseCode().toString(),
+                meta == null || meta.getDescription() == null ? fallback : meta.getDescription(), ticket, cdr, accepted);
     }
 }

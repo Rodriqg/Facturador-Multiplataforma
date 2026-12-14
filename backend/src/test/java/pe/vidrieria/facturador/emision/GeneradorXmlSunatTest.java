@@ -40,6 +40,9 @@ class GeneradorXmlSunatTest {
         assertTrue(xml.getDocumentElement().getTextContent().contains("B001-3"));
         assertFalse(xml.getDocumentElement().getTextContent().contains("B001-4"));
         assertEquals(3, xml.getElementsByTagNameNS("*", "ConditionCode").getLength());
+        assertEquals(3, xml.getElementsByTagNameNS("*", "Percent").getLength());
+        for (int i=0; i<xml.getElementsByTagNameNS("*", "Percent").getLength(); i++)
+            assertEquals("18.00", xml.getElementsByTagNameNS("*", "Percent").item(i).getTextContent());
     }
 
     @Test void totalesInconsistentesSeRechazanAlConstruirXmlFactura() {

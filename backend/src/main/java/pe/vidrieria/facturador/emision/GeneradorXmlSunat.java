@@ -77,7 +77,14 @@ public class GeneradorXmlSunat {
                                 .impuestos(ComprobanteImpuestos.builder().igv(b.igv()).build()).build()).build()).toList())
                 .build();
         enricher.enrich(input);
-        return bytesUtf8(TemplateProducer.getInstance().getSummaryDocuments().data(input).render());
+        String xml = TemplateProducer.getInstance().getSummaryDocuments().data(input).render();
+        String igvScheme = "<cac:TaxScheme>\n                        <cbc:ID>1000</cbc:ID>";
+        if (xml.contains(igvScheme)) {
+            xml = xml.replace(igvScheme, "<cbc:Percent>18.00</cbc:Percent>\n                    " + igvScheme);
+        } else if (!entrada.boletas().isEmpty()) {
+            throw new IllegalStateException("El resumen diario no contiene el TaxScheme de IGV esperado");
+        }
+        return bytesUtf8(xml);
     }
 
     /** Divide el día en bloques SUNAT de hasta 500 y asigna un correlativo consecutivo a cada uno. */
