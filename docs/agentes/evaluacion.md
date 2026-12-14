@@ -619,3 +619,91 @@ Claude   -> contrato, diagnóstico de síntomas engañosos, decisiones, falsific
 
 La revisión cruzada entre los dos nunca se probó como arreglo estable — E2-verif fue suelta,
 y fue el mejor resultado del proyecto.
+
+## Ola 9 (E11a + E11b): Codex genera, Copilot audita
+
+Primera ola con la forma que propuso Rodrigo: Codex escribe el código, Copilot lo revisa, y
+yo solo verifico. También la primera vez que Codex toca producción y la primera vez que
+Copilot audita trabajo de otro agente.
+
+| entregable | agente | rondas | resultado |
+|---|---|---|---|
+| E11a boleta por resumen diario | Codex | 1 | boleta real aceptada por el beta, 6 min 16 s |
+| E11b auditoría de E11a | Copilot | 1 | 7 categorías medidas, 0 defectos, 3.67 AIC |
+
+### El ritual de git en el brief funcionó de forma preventiva
+
+Esto es lo más importante de la ola para el experimento. En la 7 fallaron dos cosas de
+proceso: E9a dejó el código probado **sin abrir el PR**, y E9b nombró la rama `Rodriqg/e9b`.
+Escribí el ritual explícito en los dos briefs de esta ola, **citando esos mismos casos**, y
+los dos agentes lo cumplieron a la primera: rama bien nombrada, `base=main`, PR abierto por
+ellos.
+
+Es la primera lección de este registro que se aplica antes del fallo y lo evita, en vez de
+describirlo después. Vale más que cualquier fila de la tabla: el registro dejó de ser
+historia y empezó a ser herramienta.
+
+### Codex se pasó del alcance, y estuvo bien
+
+El brief pedía un test. Codex además arregló **dos bugs reales de producción**:
+
+1. La plantilla de resumen diario de xbuilder no emite la tasa del IGV. Sin eso SUNAT
+   rechaza todo con error 2992.
+2. `getStatus()` puede venir nulo mientras el ticket sigue en proceso → NPE. Y ése es el
+   caso **normal** de un resumen, no el raro.
+
+Ninguno de los dos se encuentra leyendo código: aparecen solo al recorrer el camino real
+contra SUNAT. Confirma el patrón: a Codex conviene darle el criterio de aceptación en
+términos de resultado observable, no de archivos a tocar.
+
+Investigando después (ver más abajo) confirmé que el bug 1 es de la librería y que **nadie
+lo reportó upstream**: cero issues sobre el 2992 en xhandler-java. Greenter, la librería PHP
+equivalente, lo arregló por su cuenta en su v5.2.0, titulada literalmente "Summary IGV
+Percent". Dos proyectos sin relación chocaron con lo mismo.
+
+### Copilot como auditor: segunda confirmación
+
+E2-verif ya había mostrado que Copilot rinde mejor revisando que construyendo. Esta ola lo
+repite: corrió un comando por categoría, reportó el número exacto, y escribió "no encontré
+nada" en las siete. La mutación que hizo (quitar la inyección de `cbc:Percent`) devolvió
+`expected: <3> but was: <0>`, que cuadra exacto con el `assertEquals(3, ... "Percent" ...)`
+de la línea 43 del test. Su medición es verificable y la verifiqué.
+
+También fue honesto en la categoría 6: no pudo repetir la corrida real contra el beta porque
+las variables de entorno no estaban, y **lo dijo** en vez de inventar un resultado.
+
+Lo único que hubo que corregir: el resumen abría diciendo "se encontraron hallazgos reales"
+cuando sus propias siete secciones dicen lo contrario. El contenido medido estaba bien; la
+síntesis no. Es un patrón suyo que ya se vio: la forma del informe le sale antes que su
+contenido.
+
+### Mi propio error de esta ola
+
+Sospeché que Codex había fabricado el ticket `1797277839415` porque parecía un
+`currentTimeMillis()` y caía cerca de la creación del worktree. **Infundado**: el beta de
+SUNAT acuña tickets con esa forma, y mi propia corrida devolvió otro igual de sospechoso.
+Lo comprobé antes de escribir nada en el PR.
+
+Cuarta vez que sospecho de un agente y la causa resulta ser mía. Ya no es una racha: es el
+sesgo por defecto, y el procedimiento correcto es verificar **antes** de acusar, no después.
+
+### La verificación más fuerte del proyecto
+
+Corrí el test con un correlativo elegido por mí (`13127901`) y SUNAT devolvió
+`ticket=1797285860177 CDR=R-20000000001-RC-20261214-1.zip ResponseCode=0`: ticket y CDR
+distintos a los de Codex. Un ticket no se prefabrica para un correlativo elegido después.
+
+Y la prueba de romper la validó **SUNAT, no nuestro test**: al quitar la inyección de
+`cbc:Percent`, el beta rechazó con `2992 ... Tasa del tributo faltante para código 1000`.
+
+### Costo
+
+| | costo | qué entró |
+|---|---|---|
+| olas 6 + 7, despachando | 9 % | 6 entregables mezclados |
+| ola 8, solo | 9 % | 2 bugs arreglados |
+| ola 9, Codex genera + Copilot audita, yo solo verifico | pendiente de medir | 1 entregable real + 1 auditoría |
+
+Falta el número de la ola 9 para cerrar la comparación. Es la ola donde yo no escribí nada
+de código: si sale más barata que las otras dos, la forma de Rodrigo gana por datos y no por
+intuición.
