@@ -16,6 +16,8 @@ abstract interface class Repositorio {
   Future<ComprobanteVenta?> guardarVentaOffline(VentaNueva venta);
   Future<int> contarVentasPendientes();
   Future<void> intentarSincronizar();
+  Future<List<ComprobanteVenta>> listarVentas();
+  Future<ComprobanteVenta?> obtenerComprobante(String id);
   Future<ResultadoDescargaPdf> descargarPdf(ComprobanteVenta comprobante);
 }
 
@@ -25,6 +27,7 @@ class RepositorioMemoria implements Repositorio {
   bool redActivada;
   final DateTime fecha = DateTime.utc(2026, 12, 12);
   final List<VentaNueva> ventasLocales = [];
+  final Map<String, ComprobanteVenta> comprobantes = {};
   late final clientes = _clientes();
   late final productos = _productos();
 
@@ -165,6 +168,59 @@ class RepositorioMemoria implements Repositorio {
   }
 
   @override
+  Future<List<ComprobanteVenta>> listarVentas() async {
+    if (db != null) {
+      final filas = await db!.leerVentas();
+      return [
+        for (final fila in filas)
+          ComprobanteVenta(
+            id: fila.id,
+            tipo: TipoVenta.values.byName(fila.tipo),
+            total: fila.total != null
+                ? Decimal.parse(fila.total!)
+                : Decimal.zero,
+            estado: fila.estadoSunat == 'ACEPTADA'
+                ? EstadoComprobante.ACEPTADA
+                : fila.estado == 'SINCRONIZADA'
+                    ? EstadoComprobante.EN_COLA
+                    : EstadoComprobante.SIN_NUMERO,
+            serie: fila.serie,
+            correlativo: fila.correlativo,
+            fechaEmision: fila.fechaEmision == null
+                ? null
+                : DateTime.tryParse(fila.fechaEmision!),
+          ),
+      ];
+    }
+    return [
+      for (final venta in ventasLocales)
+        comprobantes[venta.id] ??
+            ComprobanteVenta(
+              id: venta.id,
+              tipo: venta.tipo,
+              total: _totalVenta(venta),
+              estado: EstadoComprobante.SIN_NUMERO,
+            ),
+    ];
+  }
+
+  @override
+  Future<ComprobanteVenta?> obtenerComprobante(String id) async =>
+      comprobantes[id] ??
+      (ventasLocales.any((venta) => venta.id == id)
+          ? (await listarVentas()).singleWhere((venta) => venta.id == id)
+          : null);
+
+  Decimal _totalVenta(VentaNueva venta) {
+    Decimal total = Decimal.zero;
+    for (final item in venta.items) {
+      total += item.importeConIgv ??
+          (item.precioUnitarioConIgv ?? Decimal.zero) * item.cantidad;
+    }
+    return total;
+  }
+
+  @override
   Future<int> contarVentasPendientes() async {
     if (db != null) return db!.contarPendientes();
     return ventasLocales.length;
@@ -173,10 +229,49 @@ class RepositorioMemoria implements Repositorio {
   @override
   Future<void> intentarSincronizar() async {
     if (!redActivada) return;
+    var correlativo = 0;
     if (db != null) {
       final pendientes = await db!.leerPendientes();
       for (final item in pendientes) {
+        correlativo++;
+        final venta = ventasLocales.cast<VentaNueva?>().firstWhere(
+          (venta) => venta?.id == item.ventaId,
+          orElse: () => null,
+        );
+        final tipo = venta?.tipo.name ?? 'BOLETA';
+        final comprobante = ComprobanteVenta(
+          id: item.ventaId,
+          tipo: TipoVenta.values.byName(tipo),
+          total: venta == null ? Decimal.zero : _totalVenta(venta),
+          estado: EstadoComprobante.EN_COLA,
+          serie: tipo == 'FACTURA' ? 'F001' : 'B001',
+          correlativo: correlativo,
+          fechaEmision: DateTime.utc(2026, 12, 14),
+        );
+        comprobantes[item.ventaId] = comprobante;
+        await db!.guardarRespuestaServidor(
+          ventaId: item.ventaId,
+          serie: comprobante.serie,
+          correlativo: comprobante.correlativo,
+          estado: 'SINCRONIZADA',
+          estadoSunat: 'NUMERADA',
+          fechaEmision: '2026-12-14',
+          total: comprobante.total.toStringAsFixed(2),
+        );
         await db!.marcarSincronizada(item.ventaId);
+      }
+    } else {
+      for (final venta in ventasLocales) {
+        correlativo++;
+        comprobantes[venta.id] = ComprobanteVenta(
+          id: venta.id,
+          tipo: venta.tipo,
+          total: _totalVenta(venta),
+          estado: EstadoComprobante.EN_COLA,
+          serie: venta.tipo == TipoVenta.FACTURA ? 'F001' : 'B001',
+          correlativo: correlativo,
+          fechaEmision: DateTime.utc(2026, 12, 14),
+        );
       }
     }
   }
@@ -187,7 +282,7 @@ class RepositorioMemoria implements Repositorio {
   ) async {
     if (!redActivada) return const ResultadoDescargaPdf.sinRed();
     if (comprobante.serie == null || comprobante.correlativo == null) {
-      return const ResultadoDescargaPdf.sinNumero();
+      return const ResultadoDescargaPdf.sinNumeroLocal();
     }
     return ResultadoDescargaPdf.pdf(
       Uint8List.fromList(

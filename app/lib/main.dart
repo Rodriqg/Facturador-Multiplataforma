@@ -8,6 +8,7 @@ import 'features/clientes/clientes_page.dart';
 import 'features/inicio/inicio_page.dart';
 import 'features/productos/productos_page.dart';
 import 'features/ventas/nueva_venta_page.dart';
+import 'features/ventas/ventas_page.dart';
 import 'features/comprobante/comprobante_page.dart';
 import 'core/modelos.dart';
 import 'core/db/base_datos.dart';
@@ -42,6 +43,7 @@ class AutenticacionApp extends StatefulWidget {
 
 class _AutenticacionAppState extends State<AutenticacionApp> {
   late final StreamSubscription<void> _suscripcion;
+  Timer? _temporizadorSincronizacion;
   bool? autenticada;
 
   @override
@@ -51,6 +53,12 @@ class _AutenticacionAppState extends State<AutenticacionApp> {
       if (mounted) setState(() => autenticada = false);
     });
     _restaurarSesion();
+    _temporizadorSincronizacion =
+        Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) {
+        widget.repositorio.intentarSincronizar();
+      }
+    });
   }
 
   Future<void> _restaurarSesion() async {
@@ -69,6 +77,7 @@ class _AutenticacionAppState extends State<AutenticacionApp> {
   @override
   void dispose() {
     _suscripcion.cancel();
+    _temporizadorSincronizacion?.cancel();
     super.dispose();
   }
 
@@ -110,6 +119,7 @@ final router = GoRouter(
       builder: (_, estado) =>
           NuevaVentaPage(tipo: estado.pathParameters['tipo']!),
     ),
+    GoRoute(path: '/ventas', builder: (_, __) => const VentasPage()),
     GoRoute(
       path: '/comprobante',
       builder: (_, estado) =>

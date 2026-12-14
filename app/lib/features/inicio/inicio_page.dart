@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-class InicioPage extends StatelessWidget {
+import '../../core/repositorio.dart';
+
+class InicioPage extends ConsumerWidget {
   const InicioPage({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
     appBar: AppBar(title: const Text('Vidriería · Facturador')),
     body: Padding(
       padding: const EdgeInsets.all(24),
@@ -43,6 +46,22 @@ class InicioPage extends StatelessWidget {
             onPressed: () => context.push('/productos'),
             icon: const Icon(Icons.window),
             label: const Text('Productos'),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => context.push('/ventas'),
+            icon: const Icon(Icons.receipt_long),
+            label: FutureBuilder<int>(
+              future: ref.read(repositorioProvider).contarVentasPendientes(),
+              builder: (context, snapshot) {
+                final pendientes = snapshot.data ?? 0;
+                return Text(
+                  pendientes == 0
+                      ? 'Ventas'
+                      : 'Ventas · $pendientes en cola',
+                );
+              },
+            ),
           ),
         ],
       ),

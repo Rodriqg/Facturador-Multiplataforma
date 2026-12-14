@@ -114,7 +114,7 @@ void main() {
     );
 
     final sinNumero = await repo.descargarPdf(comprobante);
-    expect(sinNumero.tipo, ResultadoPdfTipo.sinNumero);
+    expect(sinNumero.tipo, ResultadoPdfTipo.sinNumeroServidor);
 
     dio.httpClientAdapter = AdaptadorHttpFalso(
       (_) async => throw DioException.connectionError(
@@ -172,7 +172,14 @@ void main() {
           'codigo': 'VENTA_INVALIDA',
         }, status: 422);
       }
-      return jsonResponse({}, status: 201);
+      return jsonResponse({
+        'id': 'venta-valida',
+        'tipo': 'BOLETA',
+        'estado': 'NUMERADA',
+        'serie': 'B001',
+        'correlativo': 8,
+        'total': '123.00',
+      }, status: 201);
     });
     final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api/v1'))
       ..httpClientAdapter = adapter;
@@ -314,6 +321,15 @@ void main() {
     expect(comprobante.serieCorrelativo, 'B001-00000007');
     expect(comprobante.total, Decimal.parse('211.00'));
     expect(comprobante.estado, EstadoComprobante.EN_COLA);
+
+    final fila = (await db.leerVentas()).single;
+    expect(fila.serie, 'B001');
+    expect(fila.correlativo, 7);
+
+    final recuperado = await repo.obtenerComprobante('venta-1');
+    expect(recuperado, isNotNull);
+    expect(recuperado!.serie, 'B001');
+    expect(recuperado.correlativo, 7);
   });
 
   test('una venta que no sincroniza vuelve sin comprobante', () async {

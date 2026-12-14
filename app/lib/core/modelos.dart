@@ -37,7 +37,13 @@ enum EstadoComprobante {
   ANULADA,
 }
 
-enum ResultadoPdfTipo { pdf, sinNumero, sinRed }
+enum ResultadoPdfTipo {
+  pdf,
+  sinNumero,
+  sinNumeroLocal,
+  sinNumeroServidor,
+  sinRed,
+}
 
 class ResultadoDescargaPdf {
   const ResultadoDescargaPdf._({required this.tipo, this.bytes});
@@ -46,6 +52,10 @@ class ResultadoDescargaPdf {
     : this._(tipo: ResultadoPdfTipo.pdf, bytes: bytes);
   const ResultadoDescargaPdf.sinNumero()
     : this._(tipo: ResultadoPdfTipo.sinNumero);
+  const ResultadoDescargaPdf.sinNumeroLocal()
+    : this._(tipo: ResultadoPdfTipo.sinNumeroLocal);
+  const ResultadoDescargaPdf.sinNumeroServidor()
+    : this._(tipo: ResultadoPdfTipo.sinNumeroServidor);
   const ResultadoDescargaPdf.sinRed() : this._(tipo: ResultadoPdfTipo.sinRed);
 
   final ResultadoPdfTipo tipo;
@@ -60,6 +70,7 @@ class ComprobanteVenta {
     required this.estado,
     this.serie,
     this.correlativo,
+    this.fechaEmision,
   });
 
   final String id;
@@ -68,6 +79,7 @@ class ComprobanteVenta {
   final EstadoComprobante estado;
   final String? serie;
   final int? correlativo;
+  final DateTime? fechaEmision;
 
   String get tipoNombre => switch (tipo) {
     TipoVenta.BOLETA => 'Boleta',

@@ -45,7 +45,7 @@ void main() {
 
     final resultado = await repo.descargarPdf(comprobante());
 
-    expect(resultado.tipo, ResultadoPdfTipo.sinNumero);
+    expect(resultado.tipo, ResultadoPdfTipo.sinNumeroLocal);
   });
 
   test('sin red devuelve resultado sin PDF', () async {
