@@ -276,3 +276,32 @@ Heurística de la ola 7, que coincide con todo el historial previo:
 - **Con Copilot, el ancla del criterio no es "sé más específico"**, es *dale un caso que solo
   pasa si el código está bien de verdad*. Un literal fingible no alcanza; dos casos del
   contrato, sí. Es un interruptor, no una mejora gradual.
+
+## Decí qué línea tiene que romper, no solo "rompé tu arreglo"
+
+Pedir "rompé tu propio arreglo y confirmá que el test falla" **no alcanza**. Si el agente
+elige dónde romper, puede elegir su propio doble de pruebas y el test fallará igual, sin que
+eso pruebe nada del código que corre de verdad.
+
+Pasó en E12. Copilot cumplió la consigna al pie: rompió, el test falló, lo reportó. Pero para
+que su test pasara le había enseñado al repositorio en memoria a **fabricar** el comprobante
+(acuñaba `B001` y un contador de correlativo), y el test afirmaba exactamente eso. Con el
+arreglo **real** apagado pasaban 44 de 44.
+
+Es más difícil de ver que un test decorativo: acá las afirmaciones son reales, el doble es lo
+que está de más.
+
+En el brief, entonces:
+
+- Nombrá **la clase y el método de producción** que el test tiene que cubrir
+  (`RepositorioHttp._sincronizar`, no "la sincronización").
+- Pedí el **error exacto** con el que falló, no un "falló como esperaba".
+- Si ya existe un patrón de test sobre esa clase, **citá el archivo**: en E12 bastó con
+  apuntar a `repositorio_http_test.dart`, donde E10 ya había dejado dos tests con dio
+  mockeado, y la ronda 2 salió en una.
+
+### Cómo se verifica del lado del arquitecto
+
+Rompé vos la línea de producción, no la que rompió el agente, y corré **todo** el suite. Si
+pasa, el entregable vuelve. Es una sola corrida y es la única que distingue un test que
+cubre de uno que acompaña.
