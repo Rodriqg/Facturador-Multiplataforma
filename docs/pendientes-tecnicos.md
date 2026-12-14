@@ -64,3 +64,23 @@ está declarado en el `PATCH`.
 **solo si el cliente no tiene ventas emitidas**; con una venta emitida, el documento ya
 viajó a SUNAT y corregirlo acá no arregla nada allá. Requiere trabajo de backend, así que
 va a un entregable propio, no a un parche.
+
+---
+
+### 3. Sacar la IP local del `network_security_config` antes de publicar — **abierto**
+
+`app/android/app/src/main/res/xml/network_security_config.xml` permite HTTP en claro hacia
+`192.168.0.203`, la PC de desarrollo. Está en `src/main/` y no en `src/debug/` por una
+razón técnica: **`--dart-define` no se aplica al kernel de una build de `--debug`**, así que
+la prueba desde el celular se hace con `--release`, que sí lo toma, y release no incluye
+`src/debug/`.
+
+**No es un agujero hacia Internet:** una IP privada no es alcanzable desde fuera de la red
+local, y la excepción es por host, no global — `base-config` sigue en
+`cleartextTrafficPermitted="false"`.
+
+Igual hay que sacarla antes de publicar en Play, por dos motivos: ya no va a servir de nada,
+y deja en el APK una pista de la red de desarrollo.
+
+**Cuando exista la VPS con HTTPS**, el bloque `<domain-config>` entero se borra y la app
+queda con cifrado obligatorio contra todo.

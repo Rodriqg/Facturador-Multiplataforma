@@ -5,7 +5,7 @@
 
   Esto vive en src/debug/ a proposito: la build de release no lo incluye, asi
   que un APK publicado no puede hablar en claro con nada. No usamos
-  android:usesCleartextTraffic="true", que lo habilitaria contra todo Internet.
+  usesCleartextTraffic, que lo habilitaria contra todo Internet.
 
   Si cambia la IP de la maquina (DHCP), hay que cambiarla aca tambien.
 -->

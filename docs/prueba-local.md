@@ -84,13 +84,31 @@ Un **403** es el resultado correcto: significa que llegó y pidió autenticació
 
 ```bash
 cd app
-flutter build apk --debug --dart-define=API_URL=http://<IP-DE-LA-PC>:8080/api/v1
+flutter build apk --release --dart-define=API_URL=http://<IP-DE-LA-PC>:8080/api/v1
 ```
 
-Queda en `app/build/app/outputs/flutter-apk/app-debug.apk`.
+Queda en `app/build/app/outputs/flutter-apk/app-release.apk` (~57 MB).
 
-Va en **debug**, no en release, porque la excepción de red vive en `src/debug/`. Arranca más
-lento que una release; para probar el flujo alcanza.
+### Va en `--release`, y esto cuesta una hora si no se sabe
+
+**`--dart-define` no se aplica al kernel de una compilación de `--debug`.** El APK de debug
+sale con el `defaultValue` de `String.fromEnvironment`, o sea apuntando a la URL de ejemplo,
+que no resuelve. La app entonces muestra **"sin conexión"** y no carga nada, y parece un
+problema de red, de firewall o de permisos — cuando en realidad nunca intentó hablar con la
+PC.
+
+Se comprueba mirando si la URL quedó dentro del binario:
+
+```bash
+# en release el codigo Dart esta en libapp.so
+unzip -o -j app-release.apk "lib/arm64-v8a/libapp.so" -d L
+grep -a -c "192.168" L/libapp.so      # tiene que dar 1 o mas
+```
+
+Si da **0**, el define no entró y no hay que buscar el problema en la red.
+
+Por eso la excepción de red vive en `src/main/` y no en `src/debug/`: release no incluye el
+source set de debug. Ver el pendiente 3 de `docs/pendientes-tecnicos.md`.
 
 > Si falla con *"Building with plugins requires symlink support"*, falta activar el **Modo de
 > desarrollador** de Windows (`start ms-settings:developers`). Pasa porque el proyecto usa
@@ -101,7 +119,7 @@ lento que una release; para probar el flujo alcanza.
 Con el cable y depuración USB activada:
 
 ```bash
-flutter install --debug
+adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 ```
 
 O copiando el `.apk` al celular y abriéndolo desde el explorador de archivos, con
@@ -130,3 +148,32 @@ en `sunat` y tener el certificado. Con `falsa` no sale nada hacia afuera, que es
 quiere mientras se prueba la interfaz.
 
 **Tampoco:** nada que dependa de la IP pública, porque no hay. Eso es `docs/despliegue.md`.
+
+---
+
+## Diagnosticar cuando el celular "no tiene conexión"
+
+En orden, de lo más barato a lo más caro. Los dos primeros descartan la red entera:
+
+```bash
+# 1. el celular llega a la PC?
+adb shell "ping -c 2 192.168.0.203"
+
+# 2. el puerto responde? (Android no trae curl; nc -z tampoco funciona)
+adb shell "printf 'GET /api/v1/clientes HTTP/1.0\r\n\r\n' | nc -w 4 192.168.0.203 8080"
+#    un 403 es CORRECTO: llegó y pidió autenticación
+
+# 3. el APK tiene permiso de red?
+adb shell "dumpsys package pe.vidrieria.facturador | grep -i internet"
+
+# 4. la URL correcta quedo adentro del APK?
+grep -a -c "192.168" libapp.so
+```
+
+**Nota sobre el paso 2:** `nc -z` no existe en el `nc` de Android y devuelve un error de
+opción que se parece a "puerto cerrado". No sirve como prueba.
+
+**Nota sobre el firewall:** si la red de Windows está catalogada como `Public`, una regla
+creada con `-Profile Private` **no aplica**. Se ve con `Get-NetConnectionProfile`. Aun así,
+convien comprobar con el paso 2 antes de tocar nada: en esta máquina la red figuraba como
+`Public` y el tráfico pasaba igual.

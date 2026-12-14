@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Todo el trafico va cifrado, con UNA excepcion: el backend de desarrollo en la
+  red local, al que no se le puede sacar certificado porque no tiene dominio.
+
+  La excepcion es por host, no global. No se usa
+  android:usesCleartextTraffic="true", que habilitaria claro contra todo
+  Internet, y por esta app viajan el token de sesion y datos de clientes.
+  Una IP privada no es alcanzable desde fuera de la red local, asi que dejarla
+  aca no abre nada hacia Internet.
+
+  Esta en src/main/ y no en src/debug/ a proposito: la opcion dart-define no se
+  aplica al kernel de una compilacion de debug, asi que la prueba desde el
+  celular se hace con una compilacion de release, que si la toma, y release no
+  incluye el source set de debug. Ver docs/prueba-local.md.
+
+  ANTES DE PUBLICAR: sacar el dominio de la IP local. Ver docs/pendientes-tecnicos.md.
+
+  Si cambia la IP de la maquina (DHCP), hay que cambiarla aca y recompilar.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- la maquina de desarrollo en la LAN -->
+        <domain includeSubdomains="false">192.168.0.203</domain>
+        <!-- el host visto desde el emulador de Android -->
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>
