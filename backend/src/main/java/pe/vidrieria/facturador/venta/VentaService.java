@@ -114,10 +114,10 @@ public class VentaService {
         return venta;
     }
     private Map<String,Object> sunat(UUID ventaId) {
-        var respuestas=jdbc.query("select respuesta_codigo,respuesta_mensaje,hash,enviado_en from emision_documento where venta_id=? " +
-                "union all select r.respuesta_codigo,r.respuesta_mensaje,null::varchar,r.enviado_en from resumen_diario r " +
+        var respuestas=jdbc.query("select respuesta_codigo,respuesta_mensaje,hash,enviado_en,estado from emision_documento where venta_id=? " +
+                "union all select r.respuesta_codigo,r.respuesta_mensaje,null::varchar,r.enviado_en,r.estado from resumen_diario r " +
                 "join resumen_diario_venta rv on rv.resumen_id=r.id where rv.venta_id=? order by enviado_en desc nulls last limit 1",
-                (rs,n)->{var m=new java.util.LinkedHashMap<String,Object>();m.put("codigo",rs.getString(1));m.put("mensaje",rs.getString(2));m.put("hash",rs.getString(3));m.put("enviado_en",rs.getObject(4));return m;},ventaId,ventaId);
+                (rs,n)->{var m=new java.util.LinkedHashMap<String,Object>();m.put("codigo",rs.getString(1));m.put("mensaje",rs.getString(2));m.put("hash",rs.getString(3));m.put("enviado_en",rs.getObject(4));m.put("estado",rs.getString(5));return m;},ventaId,ventaId);
         return respuestas.isEmpty()?null:respuestas.getFirst();
     }
     @Transactional public Map<String,Object> convertir(UUID origenId, UUID nuevoId, String tipo, UUID clienteId) {
