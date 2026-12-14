@@ -242,3 +242,37 @@ que nadie pidió.
 
 **Corolario:** si una ola necesita tocar las dos capas, va en dos olas. Primero la que
 desbloquea a la otra.
+
+## Escribí el ritual de git en cada brief
+
+Agregado el 2026-12-14, con la evidencia de la ola 7: **el código que entregan los agentes es
+confiable; el metadato de entrega no.** Todo lo que vive dentro del diff aguantó la
+verificación; el nombre de rama, la base del PR y hasta *abrir el PR* hubo que corregirlos en
+tres de cuatro entregables, con los dos agentes.
+
+No lo infieren. Va deletreado en el brief, siempre:
+
+```
+- Rama: exactamente `e<N>-<tema>`. No `Usuario/e<N>`.
+- Al terminar: hacé push y **abrí el PR**. Entregar no es solo dejar el código probado.
+- Si tu entregable está apilado sobre otro, el PR va con `--base <rama-padre>`, no a `main`.
+```
+
+Y del lado del que mezcla:
+
+- **Antes de mezclar un PR apilado, retargetealo a `main`** o comprobá `gh pr view <n> --json
+  baseRefName`. Si mezclás el hijo después del padre sin eso, entra en la rama base vieja:
+  `gh` dice `MERGED` y el entregable no está en `main`.
+- **Leé los mensajes de orquestación pendientes antes de mezclar.** Si el runtime de Orca no
+  responde, eso es motivo para esperar, no para seguir sin la información.
+
+## A quién darle qué
+
+Heurística de la ola 7, que coincide con todo el historial previo:
+
+- **Dinero, invariantes y sincronización → Codex.** Manejó el invariante de las cuotas sin que
+  nadie se lo recordara. Los tests decorativos de Copilot fueron siempre sobre cálculo.
+- **Interfaz → Copilot.** Rápido en widgets, y con receta concreta entrega tests reales.
+- **Con Copilot, el ancla del criterio no es "sé más específico"**, es *dale un caso que solo
+  pasa si el código está bien de verdad*. Un literal fingible no alcanza; dos casos del
+  contrato, sí. Es un interruptor, no una mejora gradual.

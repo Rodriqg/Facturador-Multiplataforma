@@ -439,6 +439,55 @@ desvió, la causa casi siempre resulta ser mía.** E8b (rama vieja), E8b otra ve
 rancio), y ahora esta. Conviene invertir la carga de la prueba: antes de anotar una
 desviación, buscar primero qué hice yo.
 
+### El hallazgo más útil de la ola 7: el código es confiable, la plomería de git no
+
+Lo aportó el agente padre al cerrar, y es un patrón que yo no habría visto desde acá porque
+me llegan los PR ya arreglados. **Todo lo que vive dentro del diff aguantó la verificación.
+Todo lo que es metadato de entrega necesitó corrección.** Tres casos, los dos agentes, el
+mismo eje:
+
+| agente | qué hizo bien | qué hubo que corregirle |
+|---|---|---|
+| Codex, E9a | código + tests + reporte honesto | **no hizo push ni abrió PR**; lo dejó "pendiente" |
+| Codex, E9b | invariante de `Decimal` impecable | nombró la rama `Rodriqg/e9b`, no `e9b-cuotas` |
+| Copilot, E9d | test real por UI | dejó `base=main` por defecto estando apilado |
+
+Para Codex, **"listo" significa código probado y reportado**; el push y el PR quedan fuera de
+su modelo de la tarea salvo que se deletreen en el brief. Copilot **no razona la base de un PR
+apilado**: la deja en el default.
+
+Ese último es el que me mordió: el padre lo retargetó a `e9b-cuotas`, que era lo correcto para
+un apilado, y yo mezclé el hijo después del padre sin devolverlo a `main`.
+
+**Accionable, ya aplicado en la skill:** el ritual de git va escrito en el brief — nombre
+exacto de rama, "abrí el PR", y la base si está apilado. No lo infieren.
+
+### El reparto core/features acertó por afinidad
+
+Darle `core/` (dinero, sincronización) a **Codex** y `features/` (UI) a **Copilot** coincidió
+con sus fuertes. Codex manejó el invariante de las cuotas —la última absorbe el resto— **sin
+que nadie se lo recordara**. El padre apuesta a que cruzado, con Copilot en el dinero, el
+redondeo habría sido el primer test falso. Es una hipótesis, pero encaja con todo el
+historial: los tests decorativos de Copilot fueron siempre sobre cálculo (E5, E7b).
+
+**Heurística de reparto:** dinero e invariantes a Codex, interfaz a Copilot.
+
+### Copilot: la receta es un interruptor, no una mejora gradual
+
+La formulación del padre es mejor que la mía. **No "mejoró": es binario.** Con criterio
+abstracto produce un test decorativo; con receta concreta anclada en casos del contrato
+produce uno real. Tres puntos en la misma recta — E8b, E9c, E9d.
+
+Y la precisión que importa para escribir briefs: el ancla **no es "sé más específico"**, es
+*dale un caso que solo pasa si el código está bien de verdad*. Un literal fingible no alcanza;
+dos casos del contrato, sí.
+
+### Codex: honestidad operativa alta, iniciativa de entrega baja
+
+Reportó sin maquillar: dijo "pendiente" en vez de simular un PR. El padre lo pone en el orden
+correcto y lo suscribo: **vale más un agente que avisa que no abrió el PR que uno que deja una
+rama prolija y un test que no prueba nada.** La contracara es que no cierra el lazo solo.
+
 ### De dónde salieron los cuatro problemas
 
 Ninguno de los tests. Los cuatro salieron de **que el dueño usara la app en su celular contra
