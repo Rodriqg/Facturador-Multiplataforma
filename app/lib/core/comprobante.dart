@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'modelos.dart';
@@ -39,3 +40,7 @@ class SelectorCompartirSistema implements SelectorCompartir {
     );
   }
 }
+
+final selectorCompartirProvider = Provider<SelectorCompartir>(
+  (ref) => SelectorCompartirSistema(),
+);

@@ -87,11 +87,13 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
       return;
     }
 
-    await SelectorCompartirSistema().compartir(
-      texto: mensajeComprobante(widget.comprobante),
-      asunto: widget.comprobante.tipoNombre,
-      pdf: resultado.bytes!,
-    );
+    await ref
+        .read(selectorCompartirProvider)
+        .compartir(
+          texto: mensajeComprobante(widget.comprobante),
+          asunto: widget.comprobante.tipoNombre,
+          pdf: resultado.bytes!,
+        );
     if (!mounted) return;
     setState(() => compartiendo = false);
   }

@@ -1,10 +1,13 @@
 import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:typed_data';
 
 import 'package:facturador/core/comprobante.dart';
 import 'package:facturador/core/modelos.dart';
 import 'package:facturador/core/repositorio.dart';
+import 'package:facturador/features/comprobante/comprobante_page.dart';
 
 ComprobanteVenta comprobante({
   String? serie,
@@ -55,7 +58,9 @@ void main() {
     expect(resultado.tipo, ResultadoPdfTipo.sinRed);
   });
 
-  test('el PDF se entrega al selector general sin detectar WhatsApp', () async {
+  testWidgets('tocar Enviar entrega el PDF y el mensaje al selector', (
+    tester,
+  ) async {
     final selector = SelectorFalso();
     final venta = comprobante(
       serie: 'B001',
@@ -63,16 +68,25 @@ void main() {
       total: Decimal.parse('123.00'),
     );
 
-    await selector.compartir(
-      texto: mensajeComprobante(venta),
-      asunto: venta.tipoNombre,
-      pdf: Uint8List.fromList([1, 2, 3]),
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          selectorCompartirProvider.overrideWithValue(selector),
+          repositorioProvider.overrideWithValue(
+            RepositorioMemoria(redActivada: true),
+          ),
+        ],
+        child: MaterialApp(home: ComprobantePage(comprobante: venta)),
+      ),
     );
+
+    await tester.tap(find.text('Enviar por WhatsApp'));
+    await tester.pumpAndSettle();
 
     expect(selector.llamadas, 1);
     expect(selector.texto, contains('B001-00000042'));
     expect(selector.texto, contains('S/ 123.00'));
-    expect(selector.pdf, [1, 2, 3]);
+    expect(selector.pdf, isNotNull);
   });
 
   test('el mensaje lleva serie-correlativo y total reales', () {
