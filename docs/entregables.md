@@ -365,3 +365,181 @@ después), notas de crédito, generar el PDF en el cliente (lo hace el backend).
 particular**: en E5 dejaste un `if` que devolvía la respuesta del contrato al reconocer
 el total, con los 18 tests en verde. No lo repitas. Y separá en el PR lo que corriste de
 verdad de lo que no.
+
+---
+
+# Ola 6 — unir la app con el backend y poder desplegarlo
+
+Hasta acá hay **dos circuitos que nunca se tocaron**: el backend emite a SUNAT de verdad, y
+la app funciona contra un repositorio falso en memoria. `dio` está en el `pubspec` desde E2
+y **no se usa en ninguna línea**. El PDF que la app comparte hoy dice literalmente
+"Comprobante falso". Esta ola los une.
+
+Los dos entregables **no se pisan**: E8a vive en `app/`, E8b en `despliegue/` y `docs/`.
+
+---
+
+## E8a · Codex · carpeta `app/`
+
+**Rama:** `e8a-http` · **PR hacia** `main`
+
+### Qué hacer
+
+Escribir `RepositorioHttp`, que implemente la interfaz `Repositorio` que ya existe en
+`app/lib/core/repositorio.dart`, contra la API real descrita en `contrato/openapi.yaml`.
+Hoy la única implementación es `RepositorioMemoria`.
+
+**No cambies la interfaz `Repositorio` si podés evitarlo.** Si algo no entra, anotalo en
+"Dudas sobre el contrato" en vez de reescribirla: las pantallas y los tests dependen de ella.
+
+Endpoints que la app necesita (todos ya documentados en el contrato):
+
+```
+POST /auth/login                        GET  /ventas/{id}
+GET  /clientes        POST /clientes    POST /ventas
+GET  /clientes/{id}                     POST /ventas/vista-previa
+GET  /productos       POST /productos   POST /ventas/{id}/convertir
+GET  /productos/{id}                    POST /ventas/{id}/anular
+GET  /consultas/documento/{tipo}/{numero}
+GET  /ventas/{id}/pdf
+```
+
+### El punto donde esto se rompe, y es de plata
+
+La API devuelve **el dinero como texto**, no como número: el backend serializa con
+`toPlainString()`, así que `valor_venta` llega como `"1491.53"` y `valor_unitario` con
+escala 10, como `"126.3700000000"`.
+
+En Dart eso se parsea con **`Decimal.parse(json['valor_venta'] as String)`**.
+**Nunca `double.parse`, nunca `num`, nunca un campo tipado como `double`.** Un `double` acá
+rompe la regla dura del proyecto y el error no se ve hasta que un total no cuadra contra
+SUNAT.
+
+Mismo cuidado al **enviar**: los importes van como texto, no como número JSON.
+
+### Criterios de aceptación (bloqueantes)
+
+1. **La URL del backend es configurable**, no está escrita en el código. Usá
+   `--dart-define=API_URL=...` con un valor por defecto para desarrollo. Esa URL va a ser
+   un dominio con HTTPS, no una IP.
+2. **Login y token.** `POST /auth/login` devuelve el token; va en el header de todas las
+   llamadas siguientes. Guardalo con `flutter_secure_storage`, **no** en
+   `SharedPreferences` ni en una variable global. Si el backend responde 401, la app vuelve
+   a pedir credenciales en vez de quedar colgada.
+3. **El dinero se parsea como `Decimal`.** Un test que tome una respuesta JSON real del
+   backend (pegala como texto en el test) y verifique que `op_gravada`, `igv` y `total`
+   salen exactos. Usá los casos del contrato.
+4. **El PDF es el de verdad.** `GET /ventas/{id}/pdf` devuelve bytes; esos son los que se
+   comparten, no el texto "Comprobante falso" que hay hoy. Dejá `RepositorioMemoria` como
+   está — los tests la usan —; lo que cambia es cuál implementación corre en la app.
+5. **Sin red sigue andando.** La cola offline de E5 no se puede romper. Si no hay red, el
+   repositorio HTTP tiene que devolver el mismo resultado que hoy devuelve el falso
+   (`sinRed`), no tirar una excepción cruda a la pantalla.
+6. **El 409 sin número sigue distinguido** de un error de red. Son dos mensajes distintos
+   para el usuario.
+
+### Cómo lo voy a revisar
+
+Voy a **romper tu código a propósito** y correr tus tests:
+
+- Cambio `Decimal.parse` por `double.parse` en el parseo de importes. **Tus tests tienen
+  que fallar.** Si pasan, el test no prueba el dinero.
+- Le saco el guard de "sin red". Ese test tiene que fallar también.
+
+Y voy a levantar el backend de verdad en Docker y apuntar la app contra él.
+
+### Cosas que ya están en el repo y te sirven
+
+- `app/lib/core/repositorio.dart:9` — la interfaz, y `:20` la implementación en memoria.
+- `app/lib/core/repositorio.dart:200` — `repositorioProvider`, por donde se cambia cuál
+  implementación corre.
+- `app/lib/core/comprobante.dart:44` — `selectorCompartirProvider`, el patrón de inyección
+  que quedó bien en E7b.
+- `app/test/pantallas_test.dart` — cómo se reemplaza un provider en un test.
+
+### Lo de siempre
+
+- Tocá **solo `app/`**. No cambies `contrato/` ni `backend/`.
+- Commiteá temprano y seguido: si se te muere la sesión, no quiero perder el trabajo.
+- Nada de atajos por valor esperado: si un test no prueba lo que dice, no lo escribas.
+- En el PR, separá **"ejecutado de verdad" / "mockeado" / "no probado"**.
+
+---
+
+## E8b · Gemini · carpeta `despliegue/` y `docs/despliegue.md`
+
+**Rama:** `e8b-despliegue` · **PR hacia** `main`
+
+Es tu primer entregable de código en este proyecto; hasta ahora hiciste la investigación de
+E3, que salió bien. Este tiene bastante de leer documentación y bastante de probar.
+
+### Qué hacer
+
+Dejar el backend listo para correr en una **VPS gratuita de Oracle Cloud (Always Free)**,
+con HTTPS, y escribir los pasos para que una persona lo haga sin adivinar.
+
+### Qué entregar
+
+1. **`despliegue/Dockerfile`** para el backend. Java 21. Build multi-etapa para que la
+   imagen final no traiga Maven. **Tiene que funcionar en ARM64**: las instancias gratuitas
+   de Oracle son Ampere A1, no x86. Usá una imagen base multi-arquitectura.
+2. **`despliegue/docker-compose.yml`** con tres servicios: el backend, PostgreSQL 17 con
+   volumen persistente, y **Caddy** como proxy.
+3. **`despliegue/Caddyfile`.** Caddy saca y renueva el certificado de Let's Encrypt solo,
+   con dos líneas. Por eso Caddy y no nginx.
+4. **`despliegue/.env.example`** con todas las variables, **sin un solo valor real**. El
+   repo es público.
+5. **`docs/despliegue.md`**: los pasos, en español, para alguien que nunca levantó una VPS.
+
+### El problema que tenés que resolver, no evitar
+
+El dueño quiere apuntar la app **a la IP de la VPS**. Eso no va a andar, por dos razones
+que se encadenan:
+
+- **Android bloquea HTTP en claro desde Android 9** (API 28). Una llamada a
+  `http://<ip>:8080` falla.
+- **Let's Encrypt no emite certificados para una IP pelada.** Necesita un dominio.
+
+La salida que te pido: un **subdominio dinámico gratuito** (DuckDNS u otro equivalente)
+apuntando a la IP de la VPS, y Caddy sacando el certificado para ese nombre. Costo: cero.
+
+**Verificá vos si DuckDNS sigue siendo la mejor opción gratuita y citá la fuente.** Si
+encontrás algo mejor, o DuckDNS cambió sus condiciones, decidilo vos y explicá por qué.
+
+**No habilites `usesCleartextTraffic` global en Android** como atajo, ni se lo propongas al
+arquitecto. Por ahí viajan el token de sesión y datos de clientes reales.
+
+### La trampa de Oracle que tenés que documentar
+
+En Oracle Cloud **el firewall son dos capas**, y abrir una sola es el error más común:
+
+1. La **Security List / NSG** en la consola web de Oracle.
+2. El **firewall de la instancia misma** (`iptables` o `firewalld`), que en las imágenes de
+   Oracle viene bloqueando todo menos SSH.
+
+Se abre el puerto en la consola, no anda, y uno pierde horas. **Confirmá cómo es hoy y
+citá la fuente**, después escribilo con los comandos exactos.
+
+Averiguá también si sigue habiendo **errores de capacidad** al crear instancias ARM
+gratuitas y si hay forma de sortearlos; si es así, anotalo, para que no parezca un error
+del instructivo.
+
+### Criterios de aceptación (bloqueantes)
+
+1. **`docker compose up` levanta de verdad, en tu máquina**, y el backend responde. No me
+   alcanza con que el YAML parezca correcto: quiero el comando que corriste y su salida.
+2. **La base persiste.** Bajá y levantá los contenedores; los datos siguen. Probalo.
+3. **Ningún secreto en el repo.** Ni contraseñas, ni el certificado, ni el RUC del negocio,
+   ni la IP real. Todo por variable de entorno, todo en `.env.example` vacío.
+4. **`docs/despliegue.md` se puede seguir sin saber.** Cada paso con su comando. Decí
+   explícitamente qué pasos **no pudiste probar** porque no tenés la VPS — eso es esperado
+   y es mejor que fingir que los probaste.
+
+### Lo de siempre
+
+- Tocá **solo `despliegue/`** y **`docs/despliegue.md`**. No cambies `backend/`, `app/` ni
+  `contrato/`. Si el backend necesita un cambio para dockerizarse bien, **anotalo** en vez
+  de hacerlo.
+- Commiteá temprano y seguido.
+- En el PR, separá **"ejecutado de verdad" / "mockeado" / "no probado"**. Acá esa separación
+  importa más que nunca, porque media entrega no se puede probar sin la VPS.
