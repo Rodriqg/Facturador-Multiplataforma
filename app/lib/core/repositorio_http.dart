@@ -277,6 +277,85 @@ class RepositorioHttp implements Repositorio {
   @override
   Future<void> intentarSincronizar() => _sincronizar();
 
+  @override
+  Future<List<ComprobanteVenta>> listarVentas() async {
+    try {
+      final respuesta = await _dio.get<Map<String, dynamic>>(
+        'ventas',
+        queryParameters: {'page': 0, 'size': 200},
+      );
+      final datos = respuesta.data!;
+      final items = (datos['items'] as List)
+          .cast<Map<String, dynamic>>();
+      final ventas = items.map(_comprobanteDesdeJson).toList();
+      for (final venta in ventas) {
+        await db.guardarRespuestaServidor(
+          ventaId: venta.id,
+          serie: venta.serie,
+          correlativo: venta.correlativo,
+          estado: venta.serie == null
+              ? 'PENDIENTE'
+              : 'SINCRONIZADA',
+          estadoSunat: venta.estado.name,
+          fechaEmision: venta.fechaEmision?.toIso8601String().split('T').first,
+          total: venta.total.toStringAsFixed(2),
+        );
+      }
+      return ventas;
+    } on DioException catch (error) {
+      if (_sinConexion(error)) return _listarVentasLocales();
+      throw _errorApi(error);
+    }
+  }
+
+  Future<List<ComprobanteVenta>> _listarVentasLocales() async {
+    final filas = await db.leerVentas();
+    return [
+      for (final fila in filas)
+        ComprobanteVenta(
+          id: fila.id,
+          tipo: TipoVenta.values.byName(fila.tipo),
+          total: fila.total == null
+              ? Decimal.zero
+              : Decimal.parse(fila.total!),
+          estado: fila.estado == 'RECHAZADA'
+              ? EstadoComprobante.RECHAZADA
+              : fila.estado == 'EN_ATENCION'
+                  ? EstadoComprobante.EN_ATENCION
+                  : fila.serie == null
+                      ? EstadoComprobante.SIN_NUMERO
+                      : EstadoComprobante.EN_COLA,
+          serie: fila.serie,
+          correlativo: fila.correlativo,
+          fechaEmision: fila.fechaEmision == null
+              ? null
+              : DateTime.tryParse(fila.fechaEmision!),
+        ),
+    ];
+  }
+
+  @override
+  Future<ComprobanteVenta?> obtenerComprobante(String id) async {
+    try {
+      final cuerpo = await obtenerVenta(id);
+      final comprobante = _comprobanteDesdeJson(cuerpo);
+      await db.guardarRespuestaServidor(
+        ventaId: id,
+        serie: comprobante.serie,
+        correlativo: comprobante.correlativo,
+        estado: comprobante.serie == null ? 'PENDIENTE' : 'SINCRONIZADA',
+        estadoSunat: comprobante.estado.name,
+        fechaEmision:
+            comprobante.fechaEmision?.toIso8601String().split('T').first,
+        total: comprobante.total.toStringAsFixed(2),
+      );
+      return comprobante;
+    } on ErrorApi catch (error) {
+      if (error.estado == 404) return null;
+      rethrow;
+    }
+  }
+
   /// Si `esperando` trae un id de venta, devuelve el comprobante que el
   /// servidor creó para esa venta. Antes la respuesta del POST se tiraba, así
   /// que la app nunca se enteraba de su serie ni su correlativo y la pantalla
@@ -292,11 +371,22 @@ class RepositorioHttp implements Repositorio {
           'ventas',
           data: jsonDecodeMap(pendiente.payload),
         );
-        await db.marcarSincronizada(pendiente.ventaId);
         final cuerpo = respuesta.data;
-        if (pendiente.ventaId == esperando && cuerpo != null) {
-          buscado = _comprobanteDesdeJson(cuerpo);
+        if (cuerpo != null) {
+          final comprobante = _comprobanteDesdeJson(cuerpo);
+          await db.guardarRespuestaServidor(
+            ventaId: pendiente.ventaId,
+            serie: comprobante.serie,
+            correlativo: comprobante.correlativo,
+            estado: 'SINCRONIZADA',
+            estadoSunat: comprobante.estado.name,
+            fechaEmision:
+                comprobante.fechaEmision?.toIso8601String().split('T').first,
+            total: comprobante.total.toStringAsFixed(2),
+          );
+          if (pendiente.ventaId == esperando) buscado = comprobante;
         }
+        await db.marcarSincronizada(pendiente.ventaId);
       } on DioException catch (error) {
         if (_sinConexion(error)) return buscado;
         final estado = error.response?.statusCode;
@@ -323,12 +413,22 @@ class RepositorioHttp implements Repositorio {
 
   static ComprobanteVenta _comprobanteDesdeJson(Map<String, dynamic> json) =>
       ComprobanteVenta(
-        id: json['id'] as String,
-        tipo: TipoVenta.values.byName(json['tipo'] as String),
-        total: Decimal.parse(json['total'] as String),
+        id: json['id'] is String ? json['id'] as String : '',
+        tipo: json['tipo'] is String &&
+                TipoVenta.values.any(
+                  (tipo) => tipo.name == json['tipo'] as String,
+                )
+            ? TipoVenta.values.byName(json['tipo'] as String)
+            : TipoVenta.BOLETA,
+        total: json['total'] is String
+            ? Decimal.parse(json['total'] as String)
+            : Decimal.zero,
         estado: _estadoComprobante(json),
         serie: json['serie'] as String?,
         correlativo: json['correlativo'] as int?,
+        fechaEmision: json['fecha_emision'] == null
+            ? null
+            : DateTime.tryParse(json['fecha_emision'] as String),
       );
 
   /// `sunat.estado` manda cuando dice REQUIERE_ATENCION, porque es el único
@@ -410,7 +510,7 @@ class RepositorioHttp implements Repositorio {
     ComprobanteVenta comprobante,
   ) async {
     if (comprobante.serie == null || comprobante.correlativo == null) {
-      return const ResultadoDescargaPdf.sinNumero();
+      return const ResultadoDescargaPdf.sinNumeroLocal();
     }
     try {
       final respuesta = await _dio.get<List<int>>(
@@ -421,7 +521,7 @@ class RepositorioHttp implements Repositorio {
       return ResultadoDescargaPdf.pdf(Uint8List.fromList(respuesta.data!));
     } on DioException catch (error) {
       if (error.response?.statusCode == 409) {
-        return const ResultadoDescargaPdf.sinNumero();
+        return const ResultadoDescargaPdf.sinNumeroServidor();
       }
       if (_sinConexion(error)) return const ResultadoDescargaPdf.sinRed();
       throw _errorApi(error);

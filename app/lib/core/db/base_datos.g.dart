@@ -48,6 +48,57 @@ class $VentasLocalesTable extends VentasLocales
     requiredDuringInsert: false,
     defaultValue: const Constant('PENDIENTE'),
   );
+  static const VerificationMeta _serieMeta = const VerificationMeta('serie');
+  @override
+  late final GeneratedColumn<String> serie = GeneratedColumn<String>(
+    'serie',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _correlativoMeta = const VerificationMeta(
+    'correlativo',
+  );
+  @override
+  late final GeneratedColumn<int> correlativo = GeneratedColumn<int>(
+    'correlativo',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _estadoSunatMeta = const VerificationMeta(
+    'estadoSunat',
+  );
+  @override
+  late final GeneratedColumn<String> estadoSunat = GeneratedColumn<String>(
+    'estado_sunat',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fechaEmisionMeta = const VerificationMeta(
+    'fechaEmision',
+  );
+  @override
+  late final GeneratedColumn<String> fechaEmision = GeneratedColumn<String>(
+    'fecha_emision',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalMeta = const VerificationMeta('total');
+  @override
+  late final GeneratedColumn<String> total = GeneratedColumn<String>(
+    'total',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _creadoEnMeta = const VerificationMeta(
     'creadoEn',
   );
@@ -60,7 +111,18 @@ class $VentasLocalesTable extends VentasLocales
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, tipo, payload, estado, creadoEn];
+  List<GeneratedColumn> get $columns => [
+    id,
+    tipo,
+    payload,
+    estado,
+    serie,
+    correlativo,
+    estadoSunat,
+    fechaEmision,
+    total,
+    creadoEn,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -100,6 +162,45 @@ class $VentasLocalesTable extends VentasLocales
         estado.isAcceptableOrUnknown(data['estado']!, _estadoMeta),
       );
     }
+    if (data.containsKey('serie')) {
+      context.handle(
+        _serieMeta,
+        serie.isAcceptableOrUnknown(data['serie']!, _serieMeta),
+      );
+    }
+    if (data.containsKey('correlativo')) {
+      context.handle(
+        _correlativoMeta,
+        correlativo.isAcceptableOrUnknown(
+          data['correlativo']!,
+          _correlativoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('estado_sunat')) {
+      context.handle(
+        _estadoSunatMeta,
+        estadoSunat.isAcceptableOrUnknown(
+          data['estado_sunat']!,
+          _estadoSunatMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fecha_emision')) {
+      context.handle(
+        _fechaEmisionMeta,
+        fechaEmision.isAcceptableOrUnknown(
+          data['fecha_emision']!,
+          _fechaEmisionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total')) {
+      context.handle(
+        _totalMeta,
+        total.isAcceptableOrUnknown(data['total']!, _totalMeta),
+      );
+    }
     if (data.containsKey('creado_en')) {
       context.handle(
         _creadoEnMeta,
@@ -133,6 +234,26 @@ class $VentasLocalesTable extends VentasLocales
         DriftSqlType.string,
         data['${effectivePrefix}estado'],
       )!,
+      serie: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}serie'],
+      ),
+      correlativo: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}correlativo'],
+      ),
+      estadoSunat: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}estado_sunat'],
+      ),
+      fechaEmision: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fecha_emision'],
+      ),
+      total: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}total'],
+      ),
       creadoEn: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}creado_en'],
@@ -151,12 +272,22 @@ class VentasLocale extends DataClass implements Insertable<VentasLocale> {
   final String tipo;
   final String payload;
   final String estado;
+  final String? serie;
+  final int? correlativo;
+  final String? estadoSunat;
+  final String? fechaEmision;
+  final String? total;
   final String creadoEn;
   const VentasLocale({
     required this.id,
     required this.tipo,
     required this.payload,
     required this.estado,
+    this.serie,
+    this.correlativo,
+    this.estadoSunat,
+    this.fechaEmision,
+    this.total,
     required this.creadoEn,
   });
   @override
@@ -166,6 +297,21 @@ class VentasLocale extends DataClass implements Insertable<VentasLocale> {
     map['tipo'] = Variable<String>(tipo);
     map['payload'] = Variable<String>(payload);
     map['estado'] = Variable<String>(estado);
+    if (!nullToAbsent || serie != null) {
+      map['serie'] = Variable<String>(serie);
+    }
+    if (!nullToAbsent || correlativo != null) {
+      map['correlativo'] = Variable<int>(correlativo);
+    }
+    if (!nullToAbsent || estadoSunat != null) {
+      map['estado_sunat'] = Variable<String>(estadoSunat);
+    }
+    if (!nullToAbsent || fechaEmision != null) {
+      map['fecha_emision'] = Variable<String>(fechaEmision);
+    }
+    if (!nullToAbsent || total != null) {
+      map['total'] = Variable<String>(total);
+    }
     map['creado_en'] = Variable<String>(creadoEn);
     return map;
   }
@@ -176,6 +322,21 @@ class VentasLocale extends DataClass implements Insertable<VentasLocale> {
       tipo: Value(tipo),
       payload: Value(payload),
       estado: Value(estado),
+      serie: serie == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serie),
+      correlativo: correlativo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(correlativo),
+      estadoSunat: estadoSunat == null && nullToAbsent
+          ? const Value.absent()
+          : Value(estadoSunat),
+      fechaEmision: fechaEmision == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fechaEmision),
+      total: total == null && nullToAbsent
+          ? const Value.absent()
+          : Value(total),
       creadoEn: Value(creadoEn),
     );
   }
@@ -190,6 +351,11 @@ class VentasLocale extends DataClass implements Insertable<VentasLocale> {
       tipo: serializer.fromJson<String>(json['tipo']),
       payload: serializer.fromJson<String>(json['payload']),
       estado: serializer.fromJson<String>(json['estado']),
+      serie: serializer.fromJson<String?>(json['serie']),
+      correlativo: serializer.fromJson<int?>(json['correlativo']),
+      estadoSunat: serializer.fromJson<String?>(json['estadoSunat']),
+      fechaEmision: serializer.fromJson<String?>(json['fechaEmision']),
+      total: serializer.fromJson<String?>(json['total']),
       creadoEn: serializer.fromJson<String>(json['creadoEn']),
     );
   }
@@ -201,6 +367,11 @@ class VentasLocale extends DataClass implements Insertable<VentasLocale> {
       'tipo': serializer.toJson<String>(tipo),
       'payload': serializer.toJson<String>(payload),
       'estado': serializer.toJson<String>(estado),
+      'serie': serializer.toJson<String?>(serie),
+      'correlativo': serializer.toJson<int?>(correlativo),
+      'estadoSunat': serializer.toJson<String?>(estadoSunat),
+      'fechaEmision': serializer.toJson<String?>(fechaEmision),
+      'total': serializer.toJson<String?>(total),
       'creadoEn': serializer.toJson<String>(creadoEn),
     };
   }
@@ -210,12 +381,22 @@ class VentasLocale extends DataClass implements Insertable<VentasLocale> {
     String? tipo,
     String? payload,
     String? estado,
+    Value<String?> serie = const Value.absent(),
+    Value<int?> correlativo = const Value.absent(),
+    Value<String?> estadoSunat = const Value.absent(),
+    Value<String?> fechaEmision = const Value.absent(),
+    Value<String?> total = const Value.absent(),
     String? creadoEn,
   }) => VentasLocale(
     id: id ?? this.id,
     tipo: tipo ?? this.tipo,
     payload: payload ?? this.payload,
     estado: estado ?? this.estado,
+    serie: serie.present ? serie.value : this.serie,
+    correlativo: correlativo.present ? correlativo.value : this.correlativo,
+    estadoSunat: estadoSunat.present ? estadoSunat.value : this.estadoSunat,
+    fechaEmision: fechaEmision.present ? fechaEmision.value : this.fechaEmision,
+    total: total.present ? total.value : this.total,
     creadoEn: creadoEn ?? this.creadoEn,
   );
   VentasLocale copyWithCompanion(VentasLocalesCompanion data) {
@@ -224,6 +405,17 @@ class VentasLocale extends DataClass implements Insertable<VentasLocale> {
       tipo: data.tipo.present ? data.tipo.value : this.tipo,
       payload: data.payload.present ? data.payload.value : this.payload,
       estado: data.estado.present ? data.estado.value : this.estado,
+      serie: data.serie.present ? data.serie.value : this.serie,
+      correlativo: data.correlativo.present
+          ? data.correlativo.value
+          : this.correlativo,
+      estadoSunat: data.estadoSunat.present
+          ? data.estadoSunat.value
+          : this.estadoSunat,
+      fechaEmision: data.fechaEmision.present
+          ? data.fechaEmision.value
+          : this.fechaEmision,
+      total: data.total.present ? data.total.value : this.total,
       creadoEn: data.creadoEn.present ? data.creadoEn.value : this.creadoEn,
     );
   }
@@ -235,13 +427,29 @@ class VentasLocale extends DataClass implements Insertable<VentasLocale> {
           ..write('tipo: $tipo, ')
           ..write('payload: $payload, ')
           ..write('estado: $estado, ')
+          ..write('serie: $serie, ')
+          ..write('correlativo: $correlativo, ')
+          ..write('estadoSunat: $estadoSunat, ')
+          ..write('fechaEmision: $fechaEmision, ')
+          ..write('total: $total, ')
           ..write('creadoEn: $creadoEn')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, tipo, payload, estado, creadoEn);
+  int get hashCode => Object.hash(
+    id,
+    tipo,
+    payload,
+    estado,
+    serie,
+    correlativo,
+    estadoSunat,
+    fechaEmision,
+    total,
+    creadoEn,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -250,6 +458,11 @@ class VentasLocale extends DataClass implements Insertable<VentasLocale> {
           other.tipo == this.tipo &&
           other.payload == this.payload &&
           other.estado == this.estado &&
+          other.serie == this.serie &&
+          other.correlativo == this.correlativo &&
+          other.estadoSunat == this.estadoSunat &&
+          other.fechaEmision == this.fechaEmision &&
+          other.total == this.total &&
           other.creadoEn == this.creadoEn);
 }
 
@@ -258,6 +471,11 @@ class VentasLocalesCompanion extends UpdateCompanion<VentasLocale> {
   final Value<String> tipo;
   final Value<String> payload;
   final Value<String> estado;
+  final Value<String?> serie;
+  final Value<int?> correlativo;
+  final Value<String?> estadoSunat;
+  final Value<String?> fechaEmision;
+  final Value<String?> total;
   final Value<String> creadoEn;
   final Value<int> rowid;
   const VentasLocalesCompanion({
@@ -265,6 +483,11 @@ class VentasLocalesCompanion extends UpdateCompanion<VentasLocale> {
     this.tipo = const Value.absent(),
     this.payload = const Value.absent(),
     this.estado = const Value.absent(),
+    this.serie = const Value.absent(),
+    this.correlativo = const Value.absent(),
+    this.estadoSunat = const Value.absent(),
+    this.fechaEmision = const Value.absent(),
+    this.total = const Value.absent(),
     this.creadoEn = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -273,6 +496,11 @@ class VentasLocalesCompanion extends UpdateCompanion<VentasLocale> {
     required String tipo,
     required String payload,
     this.estado = const Value.absent(),
+    this.serie = const Value.absent(),
+    this.correlativo = const Value.absent(),
+    this.estadoSunat = const Value.absent(),
+    this.fechaEmision = const Value.absent(),
+    this.total = const Value.absent(),
     required String creadoEn,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -284,6 +512,11 @@ class VentasLocalesCompanion extends UpdateCompanion<VentasLocale> {
     Expression<String>? tipo,
     Expression<String>? payload,
     Expression<String>? estado,
+    Expression<String>? serie,
+    Expression<int>? correlativo,
+    Expression<String>? estadoSunat,
+    Expression<String>? fechaEmision,
+    Expression<String>? total,
     Expression<String>? creadoEn,
     Expression<int>? rowid,
   }) {
@@ -292,6 +525,11 @@ class VentasLocalesCompanion extends UpdateCompanion<VentasLocale> {
       if (tipo != null) 'tipo': tipo,
       if (payload != null) 'payload': payload,
       if (estado != null) 'estado': estado,
+      if (serie != null) 'serie': serie,
+      if (correlativo != null) 'correlativo': correlativo,
+      if (estadoSunat != null) 'estado_sunat': estadoSunat,
+      if (fechaEmision != null) 'fecha_emision': fechaEmision,
+      if (total != null) 'total': total,
       if (creadoEn != null) 'creado_en': creadoEn,
       if (rowid != null) 'rowid': rowid,
     });
@@ -302,6 +540,11 @@ class VentasLocalesCompanion extends UpdateCompanion<VentasLocale> {
     Value<String>? tipo,
     Value<String>? payload,
     Value<String>? estado,
+    Value<String?>? serie,
+    Value<int?>? correlativo,
+    Value<String?>? estadoSunat,
+    Value<String?>? fechaEmision,
+    Value<String?>? total,
     Value<String>? creadoEn,
     Value<int>? rowid,
   }) {
@@ -310,6 +553,11 @@ class VentasLocalesCompanion extends UpdateCompanion<VentasLocale> {
       tipo: tipo ?? this.tipo,
       payload: payload ?? this.payload,
       estado: estado ?? this.estado,
+      serie: serie ?? this.serie,
+      correlativo: correlativo ?? this.correlativo,
+      estadoSunat: estadoSunat ?? this.estadoSunat,
+      fechaEmision: fechaEmision ?? this.fechaEmision,
+      total: total ?? this.total,
       creadoEn: creadoEn ?? this.creadoEn,
       rowid: rowid ?? this.rowid,
     );
@@ -330,6 +578,21 @@ class VentasLocalesCompanion extends UpdateCompanion<VentasLocale> {
     if (estado.present) {
       map['estado'] = Variable<String>(estado.value);
     }
+    if (serie.present) {
+      map['serie'] = Variable<String>(serie.value);
+    }
+    if (correlativo.present) {
+      map['correlativo'] = Variable<int>(correlativo.value);
+    }
+    if (estadoSunat.present) {
+      map['estado_sunat'] = Variable<String>(estadoSunat.value);
+    }
+    if (fechaEmision.present) {
+      map['fecha_emision'] = Variable<String>(fechaEmision.value);
+    }
+    if (total.present) {
+      map['total'] = Variable<String>(total.value);
+    }
     if (creadoEn.present) {
       map['creado_en'] = Variable<String>(creadoEn.value);
     }
@@ -346,6 +609,11 @@ class VentasLocalesCompanion extends UpdateCompanion<VentasLocale> {
           ..write('tipo: $tipo, ')
           ..write('payload: $payload, ')
           ..write('estado: $estado, ')
+          ..write('serie: $serie, ')
+          ..write('correlativo: $correlativo, ')
+          ..write('estadoSunat: $estadoSunat, ')
+          ..write('fechaEmision: $fechaEmision, ')
+          ..write('total: $total, ')
           ..write('creadoEn: $creadoEn, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -789,6 +1057,11 @@ typedef $$VentasLocalesTableCreateCompanionBuilder =
       required String tipo,
       required String payload,
       Value<String> estado,
+      Value<String?> serie,
+      Value<int?> correlativo,
+      Value<String?> estadoSunat,
+      Value<String?> fechaEmision,
+      Value<String?> total,
       required String creadoEn,
       Value<int> rowid,
     });
@@ -798,6 +1071,11 @@ typedef $$VentasLocalesTableUpdateCompanionBuilder =
       Value<String> tipo,
       Value<String> payload,
       Value<String> estado,
+      Value<String?> serie,
+      Value<int?> correlativo,
+      Value<String?> estadoSunat,
+      Value<String?> fechaEmision,
+      Value<String?> total,
       Value<String> creadoEn,
       Value<int> rowid,
     });
@@ -828,6 +1106,31 @@ class $$VentasLocalesTableFilterComposer
 
   ColumnFilters<String> get estado => $composableBuilder(
     column: $table.estado,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get serie => $composableBuilder(
+    column: $table.serie,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get correlativo => $composableBuilder(
+    column: $table.correlativo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get estadoSunat => $composableBuilder(
+    column: $table.estadoSunat,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fechaEmision => $composableBuilder(
+    column: $table.fechaEmision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get total => $composableBuilder(
+    column: $table.total,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -866,6 +1169,31 @@ class $$VentasLocalesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get serie => $composableBuilder(
+    column: $table.serie,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get correlativo => $composableBuilder(
+    column: $table.correlativo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get estadoSunat => $composableBuilder(
+    column: $table.estadoSunat,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fechaEmision => $composableBuilder(
+    column: $table.fechaEmision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get total => $composableBuilder(
+    column: $table.total,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get creadoEn => $composableBuilder(
     column: $table.creadoEn,
     builder: (column) => ColumnOrderings(column),
@@ -892,6 +1220,27 @@ class $$VentasLocalesTableAnnotationComposer
 
   GeneratedColumn<String> get estado =>
       $composableBuilder(column: $table.estado, builder: (column) => column);
+
+  GeneratedColumn<String> get serie =>
+      $composableBuilder(column: $table.serie, builder: (column) => column);
+
+  GeneratedColumn<int> get correlativo => $composableBuilder(
+    column: $table.correlativo,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get estadoSunat => $composableBuilder(
+    column: $table.estadoSunat,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fechaEmision => $composableBuilder(
+    column: $table.fechaEmision,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get total =>
+      $composableBuilder(column: $table.total, builder: (column) => column);
 
   GeneratedColumn<String> get creadoEn =>
       $composableBuilder(column: $table.creadoEn, builder: (column) => column);
@@ -932,6 +1281,11 @@ class $$VentasLocalesTableTableManager
                 Value<String> tipo = const Value.absent(),
                 Value<String> payload = const Value.absent(),
                 Value<String> estado = const Value.absent(),
+                Value<String?> serie = const Value.absent(),
+                Value<int?> correlativo = const Value.absent(),
+                Value<String?> estadoSunat = const Value.absent(),
+                Value<String?> fechaEmision = const Value.absent(),
+                Value<String?> total = const Value.absent(),
                 Value<String> creadoEn = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => VentasLocalesCompanion(
@@ -939,6 +1293,11 @@ class $$VentasLocalesTableTableManager
                 tipo: tipo,
                 payload: payload,
                 estado: estado,
+                serie: serie,
+                correlativo: correlativo,
+                estadoSunat: estadoSunat,
+                fechaEmision: fechaEmision,
+                total: total,
                 creadoEn: creadoEn,
                 rowid: rowid,
               ),
@@ -948,6 +1307,11 @@ class $$VentasLocalesTableTableManager
                 required String tipo,
                 required String payload,
                 Value<String> estado = const Value.absent(),
+                Value<String?> serie = const Value.absent(),
+                Value<int?> correlativo = const Value.absent(),
+                Value<String?> estadoSunat = const Value.absent(),
+                Value<String?> fechaEmision = const Value.absent(),
+                Value<String?> total = const Value.absent(),
                 required String creadoEn,
                 Value<int> rowid = const Value.absent(),
               }) => VentasLocalesCompanion.insert(
@@ -955,6 +1319,11 @@ class $$VentasLocalesTableTableManager
                 tipo: tipo,
                 payload: payload,
                 estado: estado,
+                serie: serie,
+                correlativo: correlativo,
+                estadoSunat: estadoSunat,
+                fechaEmision: fechaEmision,
+                total: total,
                 creadoEn: creadoEn,
                 rowid: rowid,
               ),

@@ -17,17 +17,48 @@ class ComprobantePage extends ConsumerStatefulWidget {
 class _ComprobantePageState extends ConsumerState<ComprobantePage> {
   ResultadoDescargaPdf? resultado;
   bool compartiendo = false;
+  bool cargando = false;
+  late ComprobanteVenta comprobante;
+
+  @override
+  void initState() {
+    super.initState();
+    comprobante = widget.comprobante;
+    _recargar();
+  }
+
+  Future<void> _recargar() async {
+    if (cargando) return;
+    setState(() => cargando = true);
+    final repositorio = ref.read(repositorioProvider);
+    try {
+      await repositorio.intentarSincronizar();
+      final actual = await repositorio.obtenerComprobante(comprobante.id);
+      if (!mounted) return;
+      setState(() {
+        if (actual != null) comprobante = actual;
+        cargando = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => cargando = false);
+    }
+  }
 
   Future<void> _verComprobante() async {
     final resultado = await ref
         .read(repositorioProvider)
-        .descargarPdf(widget.comprobante);
+        .descargarPdf(comprobante);
     if (!mounted) return;
     setState(() => this.resultado = resultado);
 
     final mensaje = switch (resultado.tipo) {
+      ResultadoPdfTipo.sinNumeroLocal =>
+        'Todavía no se sincronizó. Cuando se sincronice aparecerá la serie y el correlativo.',
+      ResultadoPdfTipo.sinNumeroServidor =>
+        'El servidor respondió que esta venta todavía no tiene número fiscal.',
       ResultadoPdfTipo.sinNumero =>
-        'La venta todavía no tiene número fiscal. Espera la sincronización.',
+        'La venta todavía no tiene número fiscal.',
       ResultadoPdfTipo.sinRed =>
         'Sin red. El comprobante sigue en la cola; reintenta cuando haya señal.',
       ResultadoPdfTipo.pdf => null,
@@ -44,9 +75,9 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
       builder: (ctx) => AlertDialog(
         title: const Text('Comprobante descargado'),
         content: Text(
-          '${widget.comprobante.tipoNombre}\n'
-          '${widget.comprobante.serieCorrelativo}\n'
-          'Total: S/ ${widget.comprobante.total.toStringAsFixed(2)}',
+          '${comprobante.tipoNombre}\n'
+          '${comprobante.serieCorrelativo}\n'
+          'Total: S/ ${comprobante.total.toStringAsFixed(2)}',
         ),
         actions: [
           FilledButton(
@@ -63,17 +94,19 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
     setState(() => compartiendo = true);
     final resultado = await ref
         .read(repositorioProvider)
-        .descargarPdf(widget.comprobante);
+        .descargarPdf(comprobante);
     if (!mounted) return;
 
-    if (resultado.tipo == ResultadoPdfTipo.sinNumero) {
+    if (resultado.tipo == ResultadoPdfTipo.sinNumero ||
+        resultado.tipo == ResultadoPdfTipo.sinNumeroLocal ||
+        resultado.tipo == ResultadoPdfTipo.sinNumeroServidor) {
       setState(() => compartiendo = false);
+      final mensaje =
+          resultado.tipo == ResultadoPdfTipo.sinNumeroServidor
+              ? 'El servidor respondió que esta venta todavía no tiene número fiscal.'
+              : 'Todavía no se sincronizó. No hay PDF que compartir.';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'La venta todavía no tiene número fiscal. No hay PDF que compartir.',
-          ),
-        ),
+        SnackBar(content: Text(mensaje)),
       );
       return;
     }
@@ -90,8 +123,8 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
     await ref
         .read(selectorCompartirProvider)
         .compartir(
-          texto: mensajeComprobante(widget.comprobante),
-          asunto: widget.comprobante.tipoNombre,
+          texto: mensajeComprobante(comprobante),
+          asunto: comprobante.tipoNombre,
           pdf: resultado.bytes!,
         );
     if (!mounted) return;
@@ -100,7 +133,6 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
 
   @override
   Widget build(BuildContext context) {
-    final comprobante = widget.comprobante;
     return Scaffold(
       appBar: AppBar(title: const Text('Comprobante')),
       body: ListView(
@@ -133,6 +165,14 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
             onPressed: _verComprobante,
             icon: const Icon(Icons.picture_as_pdf),
             label: const Text('Ver comprobante'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: cargando ? null : _recargar,
+            icon: cargando
+                ? const SizedBox.shrink()
+                : const Icon(Icons.sync),
+            label: Text(cargando ? 'Sincronizando...' : 'Reintentar'),
           ),
           const SizedBox(height: 8),
           FilledButton.icon(

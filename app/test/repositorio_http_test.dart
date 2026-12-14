@@ -114,7 +114,7 @@ void main() {
     );
 
     final sinNumero = await repo.descargarPdf(comprobante);
-    expect(sinNumero.tipo, ResultadoPdfTipo.sinNumero);
+    expect(sinNumero.tipo, ResultadoPdfTipo.sinNumeroServidor);
 
     dio.httpClientAdapter = AdaptadorHttpFalso(
       (_) async => throw DioException.connectionError(
