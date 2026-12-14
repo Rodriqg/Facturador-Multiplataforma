@@ -1,6 +1,7 @@
 // Enum names mirror the contract's exact wire values.
 // ignore_for_file: constant_identifier_names
 import 'package:decimal/decimal.dart';
+import 'dart:typed_data';
 
 enum TipoDocumento { DNI, RUC, CE, SIN_DOCUMENTO }
 
@@ -9,9 +10,86 @@ enum TipoPrecio { POR_UNIDAD, POR_PIE2 }
 enum UnidadSunat { UNIDAD, METRO, SERVICIO }
 
 enum TipoVenta { COTIZACION, BOLETA, FACTURA }
-enum EstadoVenta { COTIZACION, PENDIENTE, NUMERADA, ENVIADA, ACEPTADA, OBSERVADA, RECHAZADA, ANULADA }
+
+enum EstadoVenta {
+  COTIZACION,
+  PENDIENTE,
+  NUMERADA,
+  ENVIADA,
+  ACEPTADA,
+  OBSERVADA,
+  RECHAZADA,
+  ANULADA,
+}
+
 enum FormaPago { CONTADO, CREDITO }
+
 enum ModoPrecio { UNITARIO, TOTAL }
+
+enum EstadoComprobante {
+  EN_COLA,
+  SIN_NUMERO,
+  ACEPTADA,
+  RECHAZADA,
+  OBSERVADA,
+  ENVIADA,
+  EN_ATENCION,
+  ANULADA,
+}
+
+enum ResultadoPdfTipo { pdf, sinNumero, sinRed }
+
+class ResultadoDescargaPdf {
+  const ResultadoDescargaPdf._({required this.tipo, this.bytes});
+
+  const ResultadoDescargaPdf.pdf(Uint8List bytes)
+    : this._(tipo: ResultadoPdfTipo.pdf, bytes: bytes);
+  const ResultadoDescargaPdf.sinNumero()
+    : this._(tipo: ResultadoPdfTipo.sinNumero);
+  const ResultadoDescargaPdf.sinRed() : this._(tipo: ResultadoPdfTipo.sinRed);
+
+  final ResultadoPdfTipo tipo;
+  final Uint8List? bytes;
+}
+
+class ComprobanteVenta {
+  const ComprobanteVenta({
+    required this.id,
+    required this.tipo,
+    required this.total,
+    required this.estado,
+    this.serie,
+    this.correlativo,
+  });
+
+  final String id;
+  final TipoVenta tipo;
+  final Decimal total;
+  final EstadoComprobante estado;
+  final String? serie;
+  final int? correlativo;
+
+  String get tipoNombre => switch (tipo) {
+    TipoVenta.BOLETA => 'Boleta',
+    TipoVenta.FACTURA => 'Factura',
+    TipoVenta.COTIZACION => 'Cotización',
+  };
+
+  String get serieCorrelativo => serie != null && correlativo != null
+      ? '$serie-${correlativo.toString().padLeft(8, '0')}'
+      : 'Sin número';
+
+  String get estadoNombre => switch (estado) {
+    EstadoComprobante.EN_COLA => 'En cola',
+    EstadoComprobante.SIN_NUMERO => 'Sin número',
+    EstadoComprobante.ACEPTADA => 'Aceptada por SUNAT',
+    EstadoComprobante.RECHAZADA => 'Rechazada',
+    EstadoComprobante.OBSERVADA => 'Observada',
+    EstadoComprobante.ENVIADA => 'Enviada',
+    EstadoComprobante.EN_ATENCION => 'En atención',
+    EstadoComprobante.ANULADA => 'Anulada',
+  };
+}
 
 class VentaItemNueva {
   const VentaItemNueva({

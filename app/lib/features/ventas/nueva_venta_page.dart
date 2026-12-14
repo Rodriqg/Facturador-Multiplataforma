@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/calculos.dart';
@@ -25,14 +26,14 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
   TipoVenta get tipo => widget.tipo == 'factura'
       ? TipoVenta.FACTURA
       : widget.tipo == 'cotizacion'
-          ? TipoVenta.COTIZACION
-          : TipoVenta.BOLETA;
+      ? TipoVenta.COTIZACION
+      : TipoVenta.BOLETA;
 
   String get titulo => tipo == TipoVenta.FACTURA
       ? 'Nueva factura'
       : tipo == TipoVenta.COTIZACION
-          ? 'Nueva cotización'
-          : 'Nueva boleta';
+      ? 'Nueva cotización'
+      : 'Nueva boleta';
 
   @override
   void dispose() {
@@ -42,8 +43,13 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
   }
 
   List<Decimal> get importes => items
-      .map((item) => item.importeConIgv ??
-          redondear2((item.cantidad * (item.precioUnitarioConIgv ?? Decimal.zero))))
+      .map(
+        (item) =>
+            item.importeConIgv ??
+            redondear2(
+              (item.cantidad * (item.precioUnitarioConIgv ?? Decimal.zero)),
+            ),
+      )
       .toList();
 
   TotalesVenta get totales => calcularTotales(importesConIgv: importes);
@@ -65,15 +71,15 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
       return;
     }
     if (cliente == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selecciona un cliente.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Selecciona un cliente.')));
       return;
     }
     if (items.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Agrega al menos un ítem.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Agrega al menos un ítem.')));
       return;
     }
     if (tipo == TipoVenta.BOLETA &&
@@ -81,9 +87,7 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
         totales.total > Decimal.parse('700.00')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Desde S/ 700.01 una boleta exige DNI, RUC o CE.',
-          ),
+          content: Text('Desde S/ 700.01 una boleta exige DNI, RUC o CE.'),
         ),
       );
       return;
@@ -122,7 +126,15 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
         content: Text('Venta guardada localmente y en cola de sincronización.'),
       ),
     );
-    Navigator.pop(context);
+    context.push(
+      '/comprobante',
+      extra: ComprobanteVenta(
+        id: venta.id,
+        tipo: venta.tipo,
+        total: totales.total,
+        estado: EstadoComprobante.EN_COLA,
+      ),
+    );
   }
 
   Future<void> _agregarItem(Producto producto) async {
@@ -218,10 +230,12 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
                 FilledButton(
                   onPressed: () {
                     try {
-                      final cantidadValor =
-                          Decimal.parse(cantidad.text.replaceAll(',', '.'));
-                      final precioValor =
-                          Decimal.parse(precio.text.replaceAll(',', '.'));
+                      final cantidadValor = Decimal.parse(
+                        cantidad.text.replaceAll(',', '.'),
+                      );
+                      final precioValor = Decimal.parse(
+                        precio.text.replaceAll(',', '.'),
+                      );
                       final item = VentaItemNueva(
                         productoId: producto.id,
                         descripcion: producto.nombre,
@@ -235,9 +249,7 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
                         cantidad: cantidadValor,
                         modoPrecio: ModoPrecio.UNITARIO,
                         precioUnitarioConIgv: precioValor,
-                        importeConIgv: redondear2(
-                          cantidadValor * precioValor,
-                        ),
+                        importeConIgv: redondear2(cantidadValor * precioValor),
                       );
                       setState(() => items.add(item));
                       Navigator.pop(ctx);
@@ -313,7 +325,10 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
               onTap: () => _agregarItem(producto),
             ),
           const Divider(),
-          Text('Ítems: ${items.length}', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Ítems: ${items.length}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           for (final item in items)
             ListTile(
               title: Text(item.descripcion),
@@ -337,8 +352,14 @@ class _NuevaVentaPageState extends ConsumerState<NuevaVentaPage> {
             initialValue: formaPago,
             decoration: const InputDecoration(labelText: 'Forma de pago'),
             items: const [
-              DropdownMenuItem(value: FormaPago.CONTADO, child: Text('Contado')),
-              DropdownMenuItem(value: FormaPago.CREDITO, child: Text('Crédito')),
+              DropdownMenuItem(
+                value: FormaPago.CONTADO,
+                child: Text('Contado'),
+              ),
+              DropdownMenuItem(
+                value: FormaPago.CREDITO,
+                child: Text('Crédito'),
+              ),
             ],
             onChanged: (valor) => setState(() => formaPago = valor!),
           ),
