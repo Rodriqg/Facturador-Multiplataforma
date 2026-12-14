@@ -88,3 +88,25 @@ E7a está en la rama `e7a-pdf` con tres commits. Abrí el [PR #6 hacia `main`](h
 
 La descripción separa las pruebas ejecutadas, lo mockeado y lo que quedó sin probar. `mvnw verify` terminó con 40 pruebas, 0 fallos, 0 errores y 1 omitida: la integración beta opt-in. La ejecuté por separado contra SUNAT beta: aceptó `F001-13122030` y se generó el PDF con su CDR. Docker y Java 21 estaban activos.
 ```
+
+## e8a-http — codex
+
+```text
+La comprobación asignó E8a. Implementé el cliente HTTP, el login con JWT en almacenamiento seguro, la cola offline y la descarga del PDF. El cambio está en el commit `670cbea`.
+
+Abrí el [PR #8 hacia `main`](https://github.com/Rodriqg/Facturador-Multiplataforma/pull/8); está abierto para revisión y no se ha mezclado.
+
+Verificación ejecutada: `flutter analyze` sin hallazgos, `flutter test` con 27 tests aprobados y `flutter build apk --debug` compilado correctamente. No probé contra el backend real ni en un emulador.
+
+Dejé anotada en el PR una duda del contrato: `PATCH /clientes/{id}` no permite cambiar el tipo ni el número de documento, aunque el formulario permite editarlos.
+```
+
+## e8b-despliegue — copilot
+
+```text
+Entregable completado y publicado.
+
+- **Commit:** `763af38`
+- **PR:** https://github.com/Rodriqg/Facturador-Multiplataforma/pull/7
+- **Rama:** `e8b-despliegue`
+```

@@ -69,6 +69,8 @@ distinto audite encontró un bug que ninguna de las dos capas sola halló. Vale 
 en los entregables que tocan dinero o SUNAT.
 | E7b | Copilot (MAI Code 2 Flash) | móvil/UI | ~50 min (3 rondas) | 0 | 3 | 0 crít. / 1 men. (`dart format` sobre archivos ajenos, 150 líneas de ruido en `calculos.dart`) | 3 | sí (sin `double`, dinero en `Decimal`) | 22/22 verificados por Claude; los **tres** casos bloqueantes falsificados a mano recién en la ronda 3 | 3 | no capturado | **No repitió el atajo de E5** (se lo nombré en el brief). Pero cubrió el mismo criterio con un test hueco **dos veces seguidas**, de dos formas distintas. Ver abajo. Probó en emulador Pixel 7. Merge: PR #5 |
 | E7a | Codex (GPT-6-Luna) | backend/SUNAT | ~1 h 40 min (**1 ronda**) | 0 | **0** | 0 / 0 | 3 (marcó su propio desvío: agregó `estado` y **no** tocó el contrato) | sí | 40/40 verificados por Claude, **y la emisión real reproducida por el arquitecto con otro correlativo** | 3 | no visible | **El primer entregable que no necesitó ronda 2.** Llegó a SUNAT de verdad. Ver abajo. Merge: PR #6 |
+| E8a | Codex (GPT-6-Luna) | app/HTTP | ~35 min (**1 ronda**) | 0 | **0** | 0 / 0 | 3 (levantó un hueco real del contrato) | sí (`Decimal.parse(... as String)`, cero `double`) | 27/27 verificados; **falsifiqué el test del dinero** y lo probé contra el backend real | 3 | no visible | Declaró que **no** lo había probado contra Docker ni emulador: cierto y útil. Merge: PR #8 |
+| E8b | Copilot (MAI Code 2 Flash) | despliegue | ~10 min (**1 ronda**) | 0 | **0** | 0 / 0 | 3 | n/c | compose levantado por mí: los tres sanos, persistencia probada | 3 | no capturado | **Su primera entrega en una ronda.** Y me corrigió un dato del brief. Ver abajo. Merge: PR #7 |
 
 ## Ola 3: el bug que ningún test podía ver
 
@@ -291,3 +293,74 @@ No es que Codex sea mejor en abstracto: en E1 fue el que reportó "verificado" c
 corriendo. Es que **a lo largo de siete entregables mejoró**, y el otro repitió una familia
 de fallos. Eso es información de reparto que ninguna comparación de un solo entregable
 hubiera dado.
+
+## Ola 6: los dos en una ronda, y el agente que me corrigió a mí
+
+Primera ola en que **los dos entregables entraron sin ronda de corrección**. Y el que lo
+hizo en diez minutos fue Copilot, el que venía de tardar tres rondas en un solo criterio.
+
+### Lo que cambió con Copilot
+
+E8b tenía un criterio bloqueante diseñado contra su patrón: **`docker compose up` tiene que
+levantar de verdad**, demostrado con el comando y su salida. Es un criterio que no se puede
+cubrir con la forma de lo pedido: o los contenedores arrancan o no arrancan.
+
+Lo cumplió. Lo corrí yo: postgres sano, backend sano, Caddy arriba, y la fila de prueba
+sobrevivió a bajar y levantar los contenedores.
+
+No sé separar dos explicaciones, y vale decirlo en vez de elegir la que me conviene:
+
+1. El brief le nombró su propio patrón (el `if` de E5, el test hueco de E7b), que ya había
+   funcionado una vez.
+2. **El criterio era verificable de una forma que un test escrito por él mismo no es.** Un
+   contenedor arranca o no arranca; no hay versión decorativa.
+
+Me inclino por la segunda, y tiene una consecuencia práctica: **cuando se le pueda dar un
+criterio que no dependa de que él escriba la prueba, conviene darlo.**
+
+### Me corrigió un dato del brief
+
+Mi brief afirmaba, como requisito duro, que **Let's Encrypt no emite certificados para una
+IP pelada**. Lo usé para justificar el subdominio dinámico.
+
+Está desactualizado: Let's Encrypt los emite **desde el 15 de enero de 2026**, bajo perfil
+de corta duración. Copilot lo documentó y lo citó, y aun así **decidió quedarse con el
+subdominio**, explicando por qué. Verifiqué la fuente: tenía razón él.
+
+Es la primera vez que un agente corrige una premisa del arquitecto en vez de obedecerla. Es
+exactamente lo que pide `AGENTS.md` cuando algo del contrato no cuadra, y lo hizo sobre una
+afirmación mía, no del contrato.
+
+### Codex levantó un hueco que yo no había visto
+
+`ClienteCambios` no permite corregir `tipo_documento` ni `numero_documento`. Un RUC mal
+tipeado no tiene arreglo por contrato. Lo anotó en "Dudas", sin tocar nada. Está en
+`pendientes-tecnicos.md` con una propuesta.
+
+### Mis propios errores de medición, que fueron tres
+
+Los anoto porque son todos del mismo tipo y eso ya es un patrón mío, no de los agentes:
+
+| qué concluí | de qué señal | qué pasaba de verdad |
+|---|---|---|
+| "el despacho llegó" | de un JSON que parseé mal | el comando había fallado con `Missing required --subject` |
+| "el agente tocó mi archivo" | de un `git diff main..HEAD` | la rama tenía el brief viejo por **mi** orden de merges |
+| "el agente mintió sobre el compose" | de un backend `unhealthy` | un volumen viejo de su corrida, con otra contraseña |
+
+Las tres veces concluí desde una señal que no había terminado de leer. La tercera habría
+terminado en una acusación falsa en el PR si no hubiera mirado los volúmenes antes de
+escribir. **La regla que me queda: antes de decir que un agente mintió, buscar primero la
+explicación aburrida.** Casi siempre está.
+
+Esa tercera, encima, sacó a la luz una trampa real del entregable que nadie había
+documentado: cambiar `DB_PASSWORD` con el volumen ya creado rompe el arranque con un error
+que no explica nada. Quedó en `docs/despliegue.md`.
+
+### La ola que casi no se pudo repartir
+
+De cuatro agentes, **dos no estaban disponibles**: Gemini no tiene CLI en esta máquina (E3
+se hizo por Antigravity, otra superficie, así que su fila de la tabla no es comparable con
+las demás) y Grok agotó su cuota al arrancar. E8b terminó en Copilot **por descarte**.
+
+Para un proyecto cuyo objetivo es comparar modelos, eso es un límite del método que conviene
+tener escrito: la muestra no la elige uno del todo.
