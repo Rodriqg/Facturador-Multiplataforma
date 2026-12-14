@@ -466,16 +466,24 @@ Y voy a levantar el backend de verdad en Docker y apuntar la app contra él.
 
 ---
 
-## E8b · Grok · carpeta `despliegue/` y `docs/despliegue.md`
+## E8b · Copilot · carpeta `despliegue/` y `docs/despliegue.md`
 
 **Rama:** `e8b-despliegue` · **PR hacia** `main`
 
-Es tu primer entregable grande en este proyecto; hasta ahora solo verificaste la app en
-E2. Este tiene bastante de leer documentación y bastante de probar.
+Este entregable tiene bastante de leer documentación y bastante de probar. Acá no hay
+cálculo de plata, pero sí un criterio que no se puede fingir: **`docker compose up` tiene
+que levantar de verdad**, y eso se demuestra con el comando y su salida, no con un YAML que
+parezca correcto.
 
-> Nota del arquitecto: este brief decía **Gemini**. El CLI de Gemini no está instalado en
-> esta máquina — E3 se hizo por Antigravity, otra superficie — así que la asignación cambió
-> a Grok. Queda anotado porque afecta la comparación entre modelos.
+Lo digo derecho porque es tu patrón: en E5 dejaste un `if` que reconocía el total del
+contrato, y en E7b cubriste el mismo criterio con un test hueco **dos veces seguidas** antes
+de conectarlo de verdad. Acá el equivalente sería entregar los archivos sin haberlos
+corrido. No lo hagas: si no lo pudiste probar, decilo, que vale más.
+
+> Nota del arquitecto: este brief decía **Gemini**, después **Grok**. El CLI de Gemini no
+> está instalado en esta máquina — E3 se hizo por Antigravity, otra superficie — y Grok
+> agotó su cuota de uso al arrancar. Queda anotado porque afecta la comparación entre
+> modelos: de cuatro agentes, dos no estaban disponibles.
 
 ### Qué hacer
 
