@@ -158,6 +158,74 @@ void main() {
     expect(adapter.solicitudes, isEmpty);
   });
 
+  test('un rechazo 422 no bloquea la siguiente venta de la cola', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final token = TokenMemoria()..valor = 'jwt';
+    late AdaptadorHttpFalso adapter;
+    adapter = AdaptadorHttpFalso((_) async {
+      if (adapter.solicitudes.length == 1) {
+        return jsonResponse({
+          'type': 'about:blank',
+          'title': 'Regla inválida',
+          'detail': 'El crédito requiere cuotas',
+          'codigo': 'VENTA_INVALIDA',
+        }, status: 422);
+      }
+      return jsonResponse({}, status: 201);
+    });
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api/v1'))
+      ..httpClientAdapter = adapter;
+    final repo = RepositorioHttp(db: db, dio: dio, almacenToken: token);
+    addTearDown(repo.dispose);
+    for (final id in ['venta-rechazada', 'venta-valida']) {
+      await db.guardarVenta(id: id, tipo: 'BOLETA', payload: '{}');
+      await db.encolar(id: 'cola-$id', ventaId: id, payload: '{}');
+    }
+
+    await repo.intentarSincronizar();
+
+    expect(adapter.solicitudes, hasLength(2));
+    final locales = {for (final venta in await db.leerVentas()) venta.id: venta};
+    expect(locales['venta-rechazada']?.estado, 'RECHAZADA');
+    expect(locales['venta-valida']?.estado, 'SINCRONIZADA');
+    expect(await db.contarPendientes(), 0);
+    final filaRechazada = (await db.select(db.colaSincronizacion).get())
+        .singleWhere((fila) => fila.ventaId == 'venta-rechazada');
+    expect(filaRechazada.estado, 'RECHAZADA');
+    expect(filaRechazada.ultimoIntento, 'El crédito requiere cuotas');
+  });
+
+  test('un 500 alcanza ocho intentos y queda en atención sin reintentarse', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final adapter = AdaptadorHttpFalso(
+      (_) async => jsonResponse({'title': 'Error temporal'}, status: 500),
+    );
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api/v1'))
+      ..httpClientAdapter = adapter;
+    final repo = RepositorioHttp(
+      db: db,
+      dio: dio,
+      almacenToken: TokenMemoria()..valor = 'jwt',
+    );
+    addTearDown(repo.dispose);
+    await db.guardarVenta(id: 'venta-500', tipo: 'BOLETA', payload: '{}');
+    await db.encolar(id: 'cola-500', ventaId: 'venta-500', payload: '{}');
+
+    for (var intento = 0; intento < 8; intento++) {
+      await repo.intentarSincronizar();
+    }
+    await repo.intentarSincronizar();
+
+    expect(adapter.solicitudes, hasLength(8));
+    expect(await db.contarPendientes(), 0);
+    expect((await db.leerVentas()).single.estado, 'EN_ATENCION');
+    final fila = (await db.select(db.colaSincronizacion).get()).single;
+    expect(fila.intentos, 8);
+    expect(fila.estado, 'EN_ATENCION');
+  });
+
   test(
     'sin red conserva la venta pendiente sin propagar excepción de Dio',
     () async {
