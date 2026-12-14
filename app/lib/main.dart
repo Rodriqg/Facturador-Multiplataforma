@@ -55,9 +55,14 @@ class _AutenticacionAppState extends State<AutenticacionApp> {
     _restaurarSesion();
     _temporizadorSincronizacion =
         Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) {
-        widget.repositorio.intentarSincronizar();
-      }
+      if (!mounted) return;
+      // El resultado no se espera a propósito: es un reintento de fondo. Pero
+      // `intentarSincronizar` puede lanzar `ErrorApi`, y sin capturarlo sería
+      // una excepción asíncrona huérfana cada 30 segundos. Se traga: si este
+      // intento falla, lo reintenta el siguiente.
+      unawaited(
+        widget.repositorio.intentarSincronizar().catchError((Object _) {}),
+      );
     });
   }
 
