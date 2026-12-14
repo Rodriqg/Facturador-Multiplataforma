@@ -1,11 +1,12 @@
 # Estado del proyecto
 
 Dónde quedó todo, para que una sesión nueva arranque sin releer el historial.
-**Última actualización: 2026-12-13**, al cerrar la ola 6.
+**Última actualización: 2026-12-13**, al cerrar la ola 7.
 
 ## En una línea
 
-Diez entregables mezclados, seis olas cerradas. **La app y el backend ya están conectados**
+Catorce entregables mezclados, siete olas cerradas. **La app anda en un celular real contra
+el backend real**, y los cuatro bugs que aparecieron al usarla ya están arreglados. **La app y el backend ya están conectados**
 (E8a) y el backend **se puede desplegar con HTTPS** (E8b). Antes de la ola 6 eran dos
 circuitos que nunca se habían tocado.
 
@@ -31,29 +32,56 @@ Verificado el 2026-12-13 emitiendo `F001-13127741` contra el beta.
 | E7b | ver el comprobante y enviarlo por WhatsApp | Copilot | #5 |
 | E8a | conectar la app al backend por HTTP | Codex | #8 |
 | E8b | despliegue con Docker, Caddy y HTTPS | Copilot | #7 |
+| E9a | la cola no se bloquea con una venta rechazada | Codex | #10 |
+| E9b | pantalla de cuotas para ventas a crédito | Codex | #11 |
+| E9c | errores de validación dentro del campo | Copilot | #9 |
+| E9d | precio por pie² calculado en vivo | Copilot | #12 |
 
-Contrato en **v0.3.2**. Los ocho PR están MERGED; no hay ninguno abierto.
+Contrato en **v0.3.2**. Los doce PR están MERGED; no hay ninguno abierto.
+La app: **39/39 tests**, `analyze` limpio, con los cuatro entregables de la ola 7 juntos.
 
 ## Lo siguiente
 
-No hay ola en curso. Lo que queda, por orden:
-
-1. **Levantar la VPS y probar de verdad.** Es lo único que falta para que la app funcione
-   fuera de la máquina de desarrollo. Seguí `docs/despliegue.md`; las dos trampas conocidas
-   (el firewall de dos capas de Oracle y el volumen con la contraseña vieja) están
-   documentadas ahí. Después, compilar la app con
-   `flutter build apk --dart-define=API_URL=https://<tu-subdominio>/api/v1`.
+1. **Volver a probar el flujo completo en el celular.** Es lo primero. La ola 7 arregló los
+   cuatro problemas que salió a la luz la primera prueba, pero **nadie volvió a recorrerlo
+   entero después**. Lo que sigue sin verificarse nunca: que el **PDF con QR abra en el
+   celular** y que **compartir por WhatsApp funcione**. El PDF se probó contra SUNAT, pero
+   nadie lo vio en una pantalla.
 2. **Emitir una boleta real contra el beta.** Solo se probó una factura (E7a). La boleta va
    por resumen diario, con ticket asíncrono, y es **lo que la tienda emite casi siempre**:
-   o sea que el camino probado es el menos frecuente.
-3. **El CDT y el usuario SOL** — trámite del dueño, no hay código que escribir. El
-   certificado es gratuito hasta el 31/12/2027.
-4. **El dashboard de Inicio** (punto 3 de `pendientes-ui.md`). Ya se puede: `REQUIERE_ATENCION`
-   existe en el contrato y la app lo lee.
-5. **Notas de crédito**, y **corregir un documento mal tipeado** (punto 2 de
-   `pendientes-tecnicos.md`).
-6. **Impresión térmica real.** Los formatos están hechos y testeados; nadie los imprimió ni
-   escaneó el QR con un lector.
+   el camino probado es el menos frecuente.
+3. **La VPS.** `docs/despliegue.md` está listo y probado en local. Falta levantarla.
+4. **El CDT y el usuario SOL** — trámite del dueño, gratuito hasta el 31/12/2027.
+5. **El dashboard de Inicio** (`pendientes-ui.md` punto 3).
+6. **Notas de crédito**, y el pendiente 2 (corregir un documento mal tipeado).
+7. **Impresión térmica real**: los formatos están hechos y testeados, nadie los imprimió.
+
+## Lo que la ola 7 dejó claro sobre el método
+
+Los cuatro problemas de la ola 7 **no los encontró ningún test ni ninguna revisión**: los
+encontró el dueño usando la app en su celular. Con los cuatro adentro, `analyze` estaba
+limpio y los 27 tests en verde.
+
+Es la tercera vez que lo que falla es lo que nadie pidió. **Revisar agentes con más rigor no
+sustituye usar el producto.** Después de cada ola que toque la app, hay que instalarla y
+recorrerla.
+
+## Trampas del entorno, agregadas en la ola 7
+
+- **Un diff contra una rama vieja parece un borrado.** `git diff main..origin/<rama>` muestra
+  como eliminaciones todo lo que se mezcló en `main` **después** de que esa rama saliera.
+  Pasó dos veces (E8b y E9c) y las dos veces parecía que el agente había borrado trabajo
+  ajeno. **Antes de acusar, correr `git log --oneline main..HEAD -- <archivo>`**: si está
+  vacío, el agente no lo tocó.
+- **Verificar que cada PR apunte a `main`.** E9d lo abrió contra `e9b-cuotas`; al mezclarlo
+  entró en esa rama, `gh` dijo `MERGED` y el entregable **no estaba en `main`**. Se comprueba
+  con `gh pr view <n> --json baseRefName`, o verificando que los archivos existan en vez de
+  confiar en el estado del PR.
+- **`--dart-define` no entra en una build de `--debug`.** El APK sale con el `defaultValue` de
+  `String.fromEnvironment` y la app parece "sin conexión". Se comprueba con
+  `grep -a -c "192.168" libapp.so`. Ver `docs/prueba-local.md`.
+- **El permiso de INTERNET** venía solo del manifest de debug que trae Flutter; ningún plugin
+  lo aporta. Ya está en el manifest principal, pero conviene saberlo si se regenera.
 
 ## Trampas del entorno, agregadas en la ola 6
 
