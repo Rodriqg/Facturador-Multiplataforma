@@ -284,7 +284,22 @@ class RepositorioHttp implements Repositorio {
         await db.marcarSincronizada(pendiente.ventaId);
       } on DioException catch (error) {
         if (_sinConexion(error)) return;
-        if (error.response?.statusCode == 401) return;
+        final estado = error.response?.statusCode;
+        if (estado == 401) return;
+        if (estado == 400 ||
+            estado == 422 ||
+            (estado != null && estado >= 400 && estado < 500)) {
+          await db.marcarRechazada(pendiente.ventaId, _motivoRechazo(error));
+          continue;
+        }
+        if (estado != null && estado >= 500) {
+          final intentos = await db.incrementarIntentos(pendiente.ventaId);
+          if (intentos >= 8) {
+            await db.marcarEnAtencion(pendiente.ventaId);
+            continue;
+          }
+          return;
+        }
         throw _errorApi(error);
       }
     }
@@ -401,6 +416,18 @@ class RepositorioHttp implements Repositorio {
       mensaje is String ? mensaje : 'No se pudo completar la solicitud.',
       estado: estado,
     );
+  }
+
+  static String _motivoRechazo(DioException error) {
+    final datos = error.response?.data;
+    if (datos is Map) {
+      for (final clave in ['detail', 'title', 'codigo']) {
+        final valor = datos[clave];
+        if (valor is String && valor.isNotEmpty) return valor;
+      }
+    }
+    final estado = error.response?.statusCode;
+    return 'El servidor rechazó la venta (HTTP ${estado ?? 'desconocido'}).';
   }
 }
 
