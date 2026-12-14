@@ -27,6 +27,9 @@ facturador:
   sunat-endpoint: ${SUNAT_ENDPOINT:https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService}
   sunat-ruc: ${SUNAT_RUC:}
   sunat-razon-social: ${SUNAT_RAZON_SOCIAL:}
+  sunat-nombre-comercial: ${SUNAT_NOMBRE_COMERCIAL:}
+  sunat-direccion: ${SUNAT_DIRECCION:}
+  sunat-ubigeo: ${SUNAT_UBIGEO:}
   sunat-sol-usuario: ${SUNAT_SOL_USUARIO:MODDATOS}
   sunat-sol-clave: ${SUNAT_SOL_CLAVE:MODDATOS}
   sunat-certificado-ruta: ${SUNAT_CERTIFICADO_RUTA:}

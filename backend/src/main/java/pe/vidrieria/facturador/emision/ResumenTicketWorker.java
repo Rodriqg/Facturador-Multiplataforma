@@ -39,6 +39,9 @@ public class ResumenTicketWorker {
         try {
             int codigo = Integer.parseInt(respuesta.codigo());
             if (codigo >= 2000 && codigo < 4000) return "RECHAZADA";
+            // SUNAT clasifica 0100-0999 y 1000-1999 como excepciones, no como CDR rechazada.
+            // Las excepciones de formato del emisor requieren corregir el XML, no otra consulta.
+            if (codigo >= 1000 && codigo < 2000) return "REQUIERE_ATENCION";
         } catch (RuntimeException ignored) { /* Respuesta sin código final: consultar de nuevo. */ }
         return "ENVIADO";
     }

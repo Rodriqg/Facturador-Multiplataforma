@@ -30,6 +30,29 @@ class ResumenTicketWorkerTest {
         verify(repository).resultado(row.id(), "RECHAZADA", respuesta);
     }
 
+    @Test void excepcionDeFormatoDelEmisorRequiereAtencionSinReconsulta() {
+        var row = trabajo("CONSULTANDO", "ticket-9");
+        when(repository.reclamarVencidos()).thenReturn(List.of(row));
+        var respuesta = new EmisionPort.Respuesta("1100", "Excepción de formato", "ticket-9", null, false);
+        when(sunat.consultarResumen("ticket-9")).thenReturn(respuesta);
+
+        new ResumenTicketWorker(repository, sunat).procesarPendientes();
+
+        verify(repository).resultado(row.id(), "REQUIERE_ATENCION", respuesta);
+        verify(repository, never()).reintentar(any(), anyBoolean());
+    }
+
+    @Test void excepcionDeSunatSeProgramaConReintentoAcotado() {
+        var row = trabajo("CONSULTANDO", "ticket-10");
+        when(repository.reclamarVencidos()).thenReturn(List.of(row));
+        var respuesta = new EmisionPort.Respuesta("0100", "Excepción temporal de SUNAT", "ticket-10", null, false);
+        when(sunat.consultarResumen("ticket-10")).thenReturn(respuesta);
+
+        new ResumenTicketWorker(repository, sunat).procesarPendientes();
+
+        verify(repository).resultado(row.id(), "ENVIADO", respuesta);
+    }
+
     @Test void envioGuardaTicketParaConsultaPosterior() {
         var row = trabajo("POR_ENVIAR", null);
         when(repository.reclamarVencidos()).thenReturn(List.of(row));
