@@ -466,12 +466,16 @@ Y voy a levantar el backend de verdad en Docker y apuntar la app contra él.
 
 ---
 
-## E8b · Gemini · carpeta `despliegue/` y `docs/despliegue.md`
+## E8b · Grok · carpeta `despliegue/` y `docs/despliegue.md`
 
 **Rama:** `e8b-despliegue` · **PR hacia** `main`
 
-Es tu primer entregable de código en este proyecto; hasta ahora hiciste la investigación de
-E3, que salió bien. Este tiene bastante de leer documentación y bastante de probar.
+Es tu primer entregable grande en este proyecto; hasta ahora solo verificaste la app en
+E2. Este tiene bastante de leer documentación y bastante de probar.
+
+> Nota del arquitecto: este brief decía **Gemini**. El CLI de Gemini no está instalado en
+> esta máquina — E3 se hizo por Antigravity, otra superficie — así que la asignación cambió
+> a Grok. Queda anotado porque afecta la comparación entre modelos.
 
 ### Qué hacer
 
