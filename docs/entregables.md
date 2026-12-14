@@ -23,7 +23,10 @@ Ola 4: **E6**, el adaptador de emisión contra el entorno de pruebas de SUNAT.
 ✅ cerrada: PR #4 mezclado el 2026-12-13. Quedó un hallazgo para E7 en
 `docs/pendientes-tecnicos.md` (el poller no se rinde nunca ni avisa).
 
-Ola 5 (en curso): **E7a** (backend) y **E7b** (app). E7 se partió en dos porque toca
+Ola 5: **E7a** (backend) y **E7b** (app). ✅ cerrada: PR #6 y #5 mezclados el
+2026-12-13. E7a en una ronda, E7b en tres.
+
+Originalmente: E7 se partió en dos porque toca
 `backend/` y `app/`, y un entregable no puede cruzar dos carpetas sin romper la regla de
 un agente por carpeta. Van en paralelo: E7b trabaja contra el repositorio falso hasta que
 E7a aterrice.

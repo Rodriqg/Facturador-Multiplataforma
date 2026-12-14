@@ -1,13 +1,16 @@
 # Estado del proyecto
 
 Dónde quedó todo, para que una sesión nueva arranque sin releer el historial.
-**Última actualización: 2026-12-13**, al cerrar la ola 4.
+**Última actualización: 2026-12-13**, al cerrar la ola 5.
 
 ## En una línea
 
-Seis entregables mezclados, cuatro olas cerradas. El backend emite a SUNAT contra el
-entorno beta y la app tiene el flujo de venta con modo offline. Falta E7: la integración
-real, el PDF con QR y el envío por WhatsApp. **Nada está en producción todavía.**
+Ocho entregables mezclados, cinco olas cerradas. **El circuito completo funciona de punta
+a punta contra el entorno de pruebas de SUNAT**: se emite una factura, SUNAT la acepta y
+devuelve su CDR, se genera el PDF con QR y se comparte por WhatsApp desde el celular.
+Verificado el 2026-12-13 emitiendo `F001-13127741` contra el beta.
+
+**Nada está en producción todavía**: falta el certificado real (CDT) y el RUC de la tienda.
 
 ## Qué está mezclado
 
@@ -21,25 +24,33 @@ real, el PDF con QR y el envío por WhatsApp. **Nada está en producción todav�
 | E4 | backend: ventas, numeración, auth | Codex | #2 |
 | E5 | app: nueva venta y offline | Copilot | #3 |
 | E6 | adaptador de emisión a SUNAT beta | Codex | #4 |
+| E7a | PDF con QR, emisión real, tope del poller | Codex | #6 |
+| E7b | ver el comprobante y enviarlo por WhatsApp | Copilot | #5 |
 
-Contrato en **v0.3.1**. Los cuatro PR están MERGED; no hay ninguno abierto.
+Contrato en **v0.3.2**. Los seis PR están MERGED; no hay ninguno abierto.
 
-## Lo siguiente: E7
+## Lo siguiente
 
-Integración real + PDF con QR + WhatsApp. **El brief todavía no está escrito**
-(`docs/entregables.md` solo lo tiene en el diagrama de dependencias).
+No hay ola en curso. Lo que queda, por orden de valor:
 
-Antes de escribirlo hay que resolver con el dueño:
-- Credenciales reales del beta: RUC emisor y un usuario SOL secundario.
-- Si se sigue con emisión directa (S/ 0/mes) o se contrata un intermediario.
-  La decisión se postergó a propósito hasta ver si el flujo del ticket molesta en la
-  práctica. El análisis está en `docs/investigacion/sunat-emision.md` §6, con el matiz
-  importante de que un **PSE** sobre la ruta Del Contribuyente arma el mismo resumen
-  diario que armamos nosotros: solo un **OSE** da envío individual con CDR inmediato,
-  y ser OSE exige 300 UIT de capital y carta fianza, así que no es una opción, es un
-  proveedor a contratar.
-
-E7 debería incluir el pendiente técnico abierto (ver abajo).
+1. **El dashboard de Inicio** (punto 3 de `docs/pendientes-ui.md`). Ya se puede: el dato que
+   más vale mostrar — un comprobante en `REQUIERE_ATENCION`, o sea **no informado a SUNAT
+   con el plazo corriendo** — existe en el contrato desde v0.3.2 y la app ya lo lee.
+2. **Producción.** Requiere dos cosas del dueño, no más código:
+   - Tramitar el **CDT gratuito** de SUNAT (prorrogado hasta 31/12/2027) y crear un
+     **usuario SOL secundario**.
+   - Decidir si sigue la emisión directa (**S/ 0/mes**) o contrata un intermediario. El
+     análisis está en `docs/investigacion/sunat-emision.md` §6, con el matiz que costó
+     entender: un **PSE** sobre la ruta Del Contribuyente arma el mismo resumen diario que
+     armamos nosotros; solo un **OSE** da envío individual con CDR inmediato, y serlo exige
+     300 UIT de capital y carta fianza, así que es un proveedor a contratar, no una opción.
+   Ahora que el circuito anda contra el beta, esta decisión **ya se puede tomar con datos**:
+   el flujo del ticket resultó llevadero.
+3. **Notas de crédito.** Fuera de v0, pero es lo primero que va a hacer falta de verdad:
+   pasados los 7 días de la comunicación de baja, anular exige nota de crédito y hoy no
+   existe en `TipoVenta`.
+4. **Impresión térmica real.** Los formatos `TICKET_80` y `TICKET_58` están hechos y
+   testeados, pero **nadie los imprimió todavía** ni escaneó el QR con un lector.
 
 ## Pendientes anotados
 
