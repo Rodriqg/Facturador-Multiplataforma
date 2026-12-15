@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/repositorio_http.dart' show apiUrl;
+
 class IniciarSesionPage extends StatefulWidget {
   const IniciarSesionPage({
     super.key,
@@ -77,6 +79,16 @@ class _IniciarSesionPageState extends State<IniciarSesionPage> {
               TextButton(
                 onPressed: cargando ? null : widget.onContinuarSinConexion,
                 child: const Text('Continuar sin conexión'),
+              ),
+              const SizedBox(height: 12),
+              // Una compilación sin `--dart-define=API_URL` apunta al dominio
+              // de ejemplo, que no existe, y entonces la app no reclama: cada
+              // intento muere en el DNS y queda como "sin conexión". El
+              // 2026-12-15 eso dejó tres ventas trabadas sin una sola pista en
+              // pantalla. Mostrar el servidor hace visible ese error de build.
+              Text(
+                'Servidor: ${Uri.parse(apiUrl).host}',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),

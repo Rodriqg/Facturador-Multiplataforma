@@ -8,7 +8,16 @@ class InicioPage extends ConsumerWidget {
   const InicioPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(title: const Text('Vidriería · Facturador')),
+    appBar: AppBar(
+      title: const Text('Vidriería · Facturador'),
+      actions: [
+        IconButton(
+          onPressed: () => ref.read(repositorioProvider).cerrarSesion(),
+          icon: const Icon(Icons.logout),
+          tooltip: 'Cerrar sesión',
+        ),
+      ],
+    ),
     body: Padding(
       padding: const EdgeInsets.all(24),
       child: Column(

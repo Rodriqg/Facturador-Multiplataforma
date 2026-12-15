@@ -19,6 +19,11 @@ abstract interface class Repositorio {
   Future<List<ComprobanteVenta>> listarVentas();
   Future<ComprobanteVenta?> obtenerComprobante(String id);
   Future<ResultadoDescargaPdf> descargarPdf(ComprobanteVenta comprobante);
+
+  /// Borra la sesión y devuelve a la pantalla de ingreso. Existe porque sin
+  /// esto no había cómo volver a entrar: el token dura ocho horas, y al
+  /// vencerse la app seguía mostrando el menú como si nada.
+  Future<void> cerrarSesion();
 }
 
 class RepositorioMemoria implements Repositorio {
@@ -225,6 +230,9 @@ class RepositorioMemoria implements Repositorio {
     if (db != null) return db!.contarPendientes();
     return ventasLocales.length;
   }
+
+  @override
+  Future<void> cerrarSesion() async {}
 
   @override
   Future<void> intentarSincronizar() async {

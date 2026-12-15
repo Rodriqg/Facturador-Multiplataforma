@@ -109,7 +109,14 @@ class RepositorioHttp implements Repositorio {
     }
   }
 
-  Future<void> cerrarSesion() => _almacenToken.borrar();
+  @override
+  Future<void> cerrarSesion() async {
+    await _almacenToken.borrar();
+    // Mismo aviso que usa el 401: quien escucha vuelve a la pantalla de
+    // ingreso. Sin esto el token se borraba pero la app seguía mostrando el
+    // menú, que es justo el estado del que no se podía salir.
+    _sesionExpirada.add(null);
+  }
 
   Future<void> cargarCacheCatalogos() async {
     try {
@@ -390,7 +397,12 @@ class RepositorioHttp implements Repositorio {
       } on DioException catch (error) {
         if (_sinConexion(error)) return buscado;
         final estado = error.response?.statusCode;
-        if (estado == 401) return buscado;
+        // Un problema de sesión no dice nada sobre la venta. El 2026-12-15 el
+        // token cumplió sus ocho horas, el servidor contestó 403, y como 403
+        // caía en el tramo de abajo tres ventas buenas quedaron marcadas
+        // RECHAZADA y fuera de la cola para siempre. Se quedan PENDIENTE: el
+        // 401 ya hace que la app pida iniciar sesión, y al volver se reintentan.
+        if (estado == 401 || estado == 403) return buscado;
         if (estado == 400 ||
             estado == 422 ||
             (estado != null && estado >= 400 && estado < 500)) {
