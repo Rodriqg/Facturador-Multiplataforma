@@ -512,15 +512,16 @@ class RepositorioHttp implements Repositorio {
 
   @override
   Future<ResultadoDescargaPdf> descargarPdf(
-    ComprobanteVenta comprobante,
-  ) async {
+    ComprobanteVenta comprobante, {
+    FormatoPdf formato = FormatoPdf.A4,
+  }) async {
     if (comprobante.serie == null || comprobante.correlativo == null) {
       return const ResultadoDescargaPdf.sinNumeroLocal();
     }
     try {
       final respuesta = await _dio.get<List<int>>(
         'ventas/${Uri.encodeComponent(comprobante.id)}/pdf',
-        queryParameters: {'formato': 'A4'},
+        queryParameters: {'formato': formato.name},
         options: Options(responseType: ResponseType.bytes),
       );
       return ResultadoDescargaPdf.pdf(Uint8List.fromList(respuesta.data!));

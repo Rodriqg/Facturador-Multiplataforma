@@ -19,6 +19,7 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
   bool compartiendo = false;
   bool cargando = false;
   late ComprobanteVenta comprobante;
+  FormatoPdf formato = FormatoPdf.A4;
 
   @override
   void initState() {
@@ -48,7 +49,7 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
   Future<void> _verComprobante() async {
     final resultado = await ref
         .read(repositorioProvider)
-        .descargarPdf(comprobante);
+        .descargarPdf(comprobante, formato: formato);
     if (!mounted) return;
     setState(() => this.resultado = resultado);
 
@@ -77,7 +78,8 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
         content: Text(
           '${comprobante.tipoNombre}\n'
           '${comprobante.serieCorrelativo}\n'
-          'Total: S/ ${comprobante.total.toStringAsFixed(2)}',
+          'Total: S/ ${comprobante.total.toStringAsFixed(2)}\n'
+          '${formato.descripcion}',
         ),
         actions: [
           FilledButton(
@@ -94,7 +96,7 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
     setState(() => compartiendo = true);
     final resultado = await ref
         .read(repositorioProvider)
-        .descargarPdf(comprobante);
+        .descargarPdf(comprobante, formato: formato);
     if (!mounted) return;
 
     if (resultado.tipo == ResultadoPdfTipo.sinNumero ||
@@ -126,6 +128,7 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
           texto: mensajeComprobante(comprobante),
           asunto: comprobante.tipoNombre,
           pdf: resultado.bytes!,
+          nombreArchivo: nombreArchivoComprobante(comprobante),
         );
     if (!mounted) return;
     setState(() => compartiendo = false);
@@ -159,6 +162,21 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: 16),
+          Text('Formato', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          // El backend ya dibujaba los tres desde siempre; la app pedía A4 y
+          // nada más, así que el ticket térmico existía y no se podía usar.
+          SegmentedButton<FormatoPdf>(
+            segments: [
+              for (final opcion in FormatoPdf.values)
+                ButtonSegment(value: opcion, label: Text(opcion.etiqueta)),
+            ],
+            selected: {formato},
+            showSelectedIcon: false,
+            onSelectionChanged: (seleccion) =>
+                setState(() => formato = seleccion.first),
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(

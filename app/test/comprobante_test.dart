@@ -26,16 +26,19 @@ class SelectorFalso implements SelectorCompartir {
   int llamadas = 0;
   String? texto;
   Uint8List? pdf;
+  String? nombreArchivo;
 
   @override
   Future<void> compartir({
     required String texto,
     required String asunto,
     required Uint8List pdf,
+    String nombreArchivo = 'comprobante.pdf',
   }) async {
     llamadas++;
     this.texto = texto;
     this.pdf = pdf;
+    this.nombreArchivo = nombreArchivo;
   }
 }
 
