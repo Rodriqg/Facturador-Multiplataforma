@@ -767,3 +767,62 @@ Expected: 'B001'
 El camino de producción quedó cubierto. Dos rondas, con hallazgos medidos en la primera: es
 su mejor desempeño construyendo hasta ahora, y el primero donde el anclaje del test funcionó
 **después de corregirle dónde aplicarlo**.
+
+## Ola 11 (E13) — Claude directo, sin agente
+
+Primer entregable que hago yo de punta a punta: diagnóstico, código, tests y verificación en
+el celular. Sirve como punto de comparación para la pregunta de costo que trae Rodrigo.
+
+### Lo que decidió el resultado no fue escribir código
+
+El código de E13 son **cuatro cambios chicos**: una línea en `SeguridadConfig`, una condición
+en `_sincronizar`, un método en la interfaz y un `Text` en la pantalla de ingreso. Escribirlos
+llevó minutos. Lo caro fue **encontrar cuáles eran**, y eso necesitó cosas que un agente
+despachado no tiene: leer el APK instalado, prender el log de acceso del backend, sacar la
+base de datos del celular con `run-as`, y comparar marcas de tiempo.
+
+| Evidencia | Lo que probó |
+| --- | --- |
+| `flags=[ DEBUGGABLE ]`, 172 MB, instalado 17:05 | el APK no era el que yo había dejado |
+| `2 × https://api.facturador-vidrieria.example` dentro del `kernel_blob.bin` | apuntaba a un dominio que no existe |
+| primera venta trabada a las 17:06 | un minuto después de instalarlo |
+| `POST /api/v1/ventas → 403` en el log de acceso | el token había vencido |
+| `JwtFiltro` ignora el token vencido | por eso 403 y no 401 |
+
+Ninguna de esas cinco se podía deducir leyendo el repo. Un brief habría arrancado desde una
+hipótesis falsa — la mía, al principio, fue que el problema seguía en la sincronización de
+E12, y estaba equivocada.
+
+### Dos lecturas mías intermedias fueron falsas
+
+Vale anotarlas, porque son el mismo tipo de error que les marco a los agentes:
+
+1. Levanté el backend con logs de acceso usando solo `-f docker-compose.yml`, sin
+   `docker-compose.local.yml`. Eso **despublicó el puerto 8080** y durante unos minutos el
+   celular no llegó al servidor. Lo causé yo y casi lo leo como síntoma.
+2. Manejé la pantalla del celular a ciegas por `adb input tap`, con coordenadas sacadas de
+   capturas anteriores. Con el teclado abierto la pantalla se corre, así que varios toques
+   cayeron en otro botón — entre ellos uno que entró por "Continuar sin conexión" y me hizo
+   creer que la sesión se había roto sola. **Regla para la próxima: después de cada toque, una
+   captura antes del siguiente.** Tocar a ciegas en la app del dueño es barato de hacer y caro
+   de interpretar.
+
+### Lo que sí se sostuvo
+
+Los dos arreglos están anclados a un test que falla si se rompe **la línea de producción**,
+no el doble:
+
+```
+Status expected:<401> but was:<403>
+Expected: 'PENDIENTE' / Actual: 'RECHAZADA'
+```
+
+El segundo reproduce exactamente la pérdida de las tres ventas. Es la disciplina que le vengo
+pidiendo a Copilot desde la ola 10, aplicada a mi propio código.
+
+### Para la comparación de costo
+
+Claude directo gana cuando el trabajo es **sobre todo diagnóstico sobre el entorno vivo** —
+celular, contenedores, logs, artefactos compilados — y el cambio resultante es chico. Un
+agente gana cuando el alcance ya está acotado y lo que falta es volumen de código, como E12.
+E13 era del primer tipo; E12, del segundo.

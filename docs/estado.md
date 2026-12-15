@@ -42,17 +42,25 @@ La app: **39/39 tests**, `analyze` limpio, con los cuatro entregables de la ola 
 
 ## Lo siguiente
 
-1. **Volver a probar el flujo completo en el celular.** Sigue siendo lo primero, y la prueba
-   del 14/12 mostró por qué: el **PDF con QR y compartir por WhatsApp todavía no se vieron
-   nunca en una pantalla**, porque la app ni siquiera llega a pedirlos. El dueño probó y le
-   salió "La venta todavía no tiene número fiscal".
+1. **Volver a probar el flujo completo en el celular.** Sigue siendo lo primero: el **PDF
+   con QR y compartir por WhatsApp todavía no se vieron nunca en una pantalla**.
 
-   **El backend está sano** (lo verifiqué: el PDF sale `HTTP 200, 2566 bytes`, la venta
-   tiene `serie=B001 correlativo=1 fecha_emision=2026-12-14`, y el celular alcanza el
-   servidor). La causa es de la app y es **un solo hueco con tres síntomas**: no guarda
-   `serie` ni `correlativo` en la base local, la pantalla del comprobante es una foto
-   inmutable que no se refresca, y `intentarSincronizar()` corre una sola vez al abrir.
-   Por eso una venta que quedó en cola **no se recupera nunca**. Lo arregla E12 (ola 10).
+   La prueba del 15/12 encontró tres causas encadenadas, ya arregladas en E13 (ola 11), y
+   ninguna era la sincronización de E12:
+
+   - El APK instalado era una build **debug** compilada sin `--dart-define=API_URL`, así
+     que apuntaba a `api.facturador-vidrieria.example`, que no existe. Cada intento moría
+     en el DNS y la app lo tomaba como "sin conexión": fallaba en silencio. **Compilá
+     siempre con el define**, y si dudás, la pantalla de ingreso ahora muestra el servidor.
+   - El token dura 8 horas y `JwtFiltro` ignora uno vencido, así que Spring respondía
+     **403**. La app solo reaccionaba al 401: menú normal, todo muerto, y ningún botón para
+     volver a entrar.
+   - Y el 403 caía en el tramo de rechazo de `_sincronizar`, que marcaba la venta
+     **RECHAZADA** y la sacaba de la cola para siempre. Una sesión vencida mataba ventas
+     buenas. Tres se perdieron así (eran de prueba).
+
+   Lo verificado después del arreglo, en el celular: el backend responde 401, la app vuelve
+   sola a la pantalla de ingreso, y al entrar la lista trae los comprobantes con su serie.
 2. ~~**Emitir una boleta real contra el beta.**~~ **Hecho en E11a (ola 9).** Boleta aceptada
    por el beta por resumen diario. Verificado dos veces con correlativos distintos:
    `ResponseCode=0`. La prueba de romper la validó SUNAT, que rechazó con
@@ -60,10 +68,13 @@ La app: **39/39 tests**, `analyze` limpio, con los cuatro entregables de la ola 
    producción que solo aparecen recorriendo el camino real (ver `evaluacion.md`, ola 9).
 3. **La VPS.** `docs/despliegue.md` está listo y probado en local. Falta levantarla.
 4. **El CDT y el usuario SOL** — trámite del dueño, gratuito hasta el 31/12/2027.
-5. **El dashboard de Inicio** (`pendientes-ui.md` punto 3). E12 le agrega el acceso al
-   historial y el contador de pendientes, que es la parte que más falta hace.
-6. **Notas de crédito**, y el pendiente 2 (corregir un documento mal tipeado).
-7. **Impresión térmica real**: los formatos están hechos y testeados, nadie los imprimió.
+5. **El dashboard de Inicio** (`pendientes-ui.md` punto 3). E12 le agregó el acceso al
+   historial y el contador de pendientes, que es la parte que más falta hacía.
+6. **Una venta sin sincronizar muestra `Total: S/ 0.00`.** El total local solo se escribe
+   con la respuesta del servidor, así que mientras está en cola la pantalla miente sobre la
+   plata. Chico y feo; sale del payload que ya está guardado.
+7. **Notas de crédito**, y el pendiente 2 (corregir un documento mal tipeado).
+8. **Impresión térmica real**: los formatos están hechos y testeados, nadie los imprimió.
 
 ## Lo que la ola 7 dejó claro sobre el método
 
