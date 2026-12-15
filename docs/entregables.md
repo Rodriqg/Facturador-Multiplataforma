@@ -860,3 +860,73 @@ peor que ninguno, porque da falsa confianza.
 - Al terminar: push y **abrí el PR** hacia `main` (en E9a dejaste el código probado sin abrir el PR, y eso no es entregar).
 - No hagas merge. Reviso yo.
 ```
+
+## Ola 11 — la sesión vencida. Claude lo hace directo
+
+### E13 — Claude — que una sesión vencida no mate ventas
+
+Rama `e13-sesion-vencida`. Toca `backend/` y `app/`, que para un agente serían dos
+entregables. Lo hago yo y va junto porque es **un solo protocolo**: el backend empieza a
+decir 401 y la app empieza a entenderlo. Separarlo dejaría una mitad sin sentido.
+
+### Qué pasó, medido
+
+Rodrigo hizo tres ventas de prueba el 2026-12-15 y ninguna llegó al servidor. Tres causas
+encadenadas, en orden:
+
+**1. La build instalada no apuntaba a ningún lado.** El APK del celular era `debug`
+(172.727.999 bytes, `flags=[ DEBUGGABLE ]`, instalado 17:05) y lo habían compilado sin
+`--dart-define=API_URL`. Dentro del `kernel_blob.bin`:
+
+```
+2 × https://api.facturador-vidrieria.example/api/v1
+```
+
+Ese dominio no existe. La primera venta trabada es de las 17:06, un minuto después de
+instalarlo. Cada sincronización moría en el DNS y la app lo clasificaba como "sin conexión":
+volvía sin decir nada.
+
+**2. El token tenía ocho horas y estaba vencido.** Con el APK correcto reinstalado, el log
+de acceso del backend mostró por fin a la app, y la respuesta:
+
+```
+172.20.0.1 - - [15/Dec/2026:22:20:55] "POST /api/v1/ventas HTTP/1.1" 403
+```
+
+`JwtFiltro` ignora un token vencido y deja pasar la petición sin autenticar, así que Spring
+respondía **403**. La app solo reacciona al 401, y `tieneSesion` solo mira si hay un token
+guardado, no si sirve. Resultado: menú normal, todo muerto, y ningún botón para volver a
+entrar.
+
+**3. Y el 403 borraba la venta.** En `_sincronizar`, el 403 caía en el tramo
+`estado >= 400 && estado < 500` → `marcarRechazada`. Una sesión vencida marcaba ventas
+buenas como RECHAZADAS y las sacaba de la cola para siempre.
+
+### Qué se cambió
+
+- `SeguridadConfig`: `authenticationEntryPoint(401)`. 401 es "no sé quién sos", 403 queda
+  para "sé quién sos y no podés". Son cosas distintas y el cliente necesita distinguirlas.
+- `_sincronizar`: 401 y 403 ya no marcan rechazada. La venta se queda PENDIENTE y se
+  reenvía cuando hay sesión.
+- `cerrarSesion()` pasa a la interfaz `Repositorio`, borra el token y avisa por
+  `sesionExpirada`; `InicioPage` tiene el botón. Antes no había salida.
+- La pantalla de ingreso muestra `Servidor: <host>`. Una build mal compilada ahora se ve en
+  un segundo, en vez de fallar en silencio.
+
+### Los tests que importan, y cómo se comprobaron
+
+Dos, uno por lado, y los dos se verificaron rompiendo **la línea de producción**, no el
+doble de pruebas:
+
+| Roto a propósito | Resultado |
+| --- | --- |
+| `SeguridadConfig`, sin el `authenticationEntryPoint` | `Status expected:<401> but was:<403>` |
+| `_sincronizar`, volviendo a `if (estado == 401)` | `Expected: 'PENDIENTE' / Actual: 'RECHAZADA'` |
+
+El segundo reproduce exactamente lo que le pasó a Rodrigo.
+
+### Lo que queda afuera
+
+- Las tres ventas trabadas no se rescatan: eran de prueba y Rodrigo las descartó.
+- Una venta sin sincronizar sigue mostrando **Total: S/ 0.00**, porque el total local solo
+  se escribe con la respuesta del servidor. Es otro bug, va aparte.

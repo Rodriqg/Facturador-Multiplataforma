@@ -332,6 +332,71 @@ void main() {
     expect(recuperado.correlativo, 7);
   });
 
+  test(
+    'una sesión vencida deja la venta pendiente y se reenvía al volver a entrar',
+    () async {
+      // El 2026-12-15 el token cumplió sus ocho horas, el servidor contestó
+      // 403 y la app dio por rechazadas tres ventas buenas. Eran de prueba.
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      var sesionVencida = true;
+      final adapter = AdaptadorHttpFalso((_) async {
+        if (sesionVencida) {
+          return jsonResponse({'title': 'No autorizado'}, status: 403);
+        }
+        return jsonResponse({
+          'id': 'venta-403',
+          'tipo': 'BOLETA',
+          'estado': 'NUMERADA',
+          'serie': 'B001',
+          'correlativo': 4,
+          'total': '211.00',
+        }, status: 201);
+      });
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api/v1'))
+        ..httpClientAdapter = adapter;
+      final repo = RepositorioHttp(
+        db: db,
+        dio: dio,
+        almacenToken: TokenMemoria()..valor = 'jwt-vencido',
+      );
+      addTearDown(repo.dispose);
+      await db.guardarVenta(id: 'venta-403', tipo: 'BOLETA', payload: '{}');
+      await db.encolar(id: 'cola-403', ventaId: 'venta-403', payload: '{}');
+
+      await repo.intentarSincronizar();
+
+      expect(adapter.solicitudes, hasLength(1));
+      expect((await db.leerVentas()).single.estado, 'PENDIENTE');
+      expect(await db.contarPendientes(), 1);
+
+      sesionVencida = false;
+      await repo.intentarSincronizar();
+
+      expect(await db.contarPendientes(), 0);
+      final fila = (await db.leerVentas()).single;
+      expect(fila.estado, 'SINCRONIZADA');
+      expect(fila.serie, 'B001');
+      expect(fila.correlativo, 4);
+    },
+  );
+
+  test('cerrar sesión borra el token y pide volver a entrar', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final token = TokenMemoria()..valor = 'jwt';
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api/v1'))
+      ..httpClientAdapter = AdaptadorHttpFalso((_) async => jsonResponse({}));
+    final repo = RepositorioHttp(db: db, dio: dio, almacenToken: token);
+    addTearDown(repo.dispose);
+    final aviso = expectLater(repo.sesionExpirada, emits(anything));
+
+    await repo.cerrarSesion();
+
+    expect(token.valor, isNull);
+    await aviso;
+  });
+
   test('una venta que no sincroniza vuelve sin comprobante', () async {
     final db = AppDatabase(NativeDatabase.memory());
     final token = TokenMemoria()..valor = 'jwt-de-prueba';
