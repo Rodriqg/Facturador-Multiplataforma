@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:decimal/decimal.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
+import 'package:facturador/core/comprobante.dart';
 import 'package:facturador/core/db/base_datos.dart';
 import 'package:facturador/core/modelos.dart';
 import 'package:facturador/core/repositorio_http.dart';
@@ -124,6 +125,58 @@ void main() {
     );
     final sinRed = await repo.descargarPdf(comprobante);
     expect(sinRed.tipo, ResultadoPdfTipo.sinRed);
+  });
+
+  test('el formato elegido viaja al servidor, no siempre A4', () async {
+    // El backend dibuja A4, TICKET_80 y TICKET_58 desde siempre; la app pedía
+    // `formato: 'A4'` fijo, así que el ticket térmico no se podía imprimir.
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final adapter = AdaptadorHttpFalso(
+      (_) async => ResponseBody.fromBytes([37, 80, 68, 70], 200),
+    );
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api/v1'))
+      ..httpClientAdapter = adapter;
+    final repo = RepositorioHttp(
+      db: db,
+      dio: dio,
+      almacenToken: TokenMemoria()..valor = 'jwt',
+    );
+    addTearDown(repo.dispose);
+    final comprobante = ComprobanteVenta(
+      id: 'venta-9',
+      tipo: TipoVenta.BOLETA,
+      total: Decimal.parse('211.00'),
+      estado: EstadoComprobante.EN_COLA,
+      serie: 'B001',
+      correlativo: 9,
+    );
+
+    for (final formato in FormatoPdf.values) {
+      final resultado = await repo.descargarPdf(comprobante, formato: formato);
+      expect(resultado.tipo, ResultadoPdfTipo.pdf);
+    }
+
+    expect(
+      adapter.solicitudes.map((s) => s.queryParameters['formato']).toList(),
+      ['A4', 'TICKET_80', 'TICKET_58'],
+    );
+  });
+
+  test('el PDF compartido lleva el nombre del comprobante', () {
+    expect(
+      nombreArchivoComprobante(
+        ComprobanteVenta(
+          id: 'venta-9',
+          tipo: TipoVenta.BOLETA,
+          total: Decimal.parse('211.00'),
+          estado: EstadoComprobante.EN_COLA,
+          serie: 'B001',
+          correlativo: 9,
+        ),
+      ),
+      'B001-00000009.pdf',
+    );
   });
 
   test('sin token deja la venta en cola local sin intentar enviar', () async {

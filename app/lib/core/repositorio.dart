@@ -18,7 +18,12 @@ abstract interface class Repositorio {
   Future<void> intentarSincronizar();
   Future<List<ComprobanteVenta>> listarVentas();
   Future<ComprobanteVenta?> obtenerComprobante(String id);
-  Future<ResultadoDescargaPdf> descargarPdf(ComprobanteVenta comprobante);
+  /// `formato` elige la representación impresa: la hoja A4 o uno de los dos
+  /// anchos de papel térmico. El backend ya dibuja los tres.
+  Future<ResultadoDescargaPdf> descargarPdf(
+    ComprobanteVenta comprobante, {
+    FormatoPdf formato,
+  });
 
   /// Borra la sesión y devuelve a la pantalla de ingreso. Existe porque sin
   /// esto no había cómo volver a entrar: el token dura ocho horas, y al
@@ -286,8 +291,9 @@ class RepositorioMemoria implements Repositorio {
 
   @override
   Future<ResultadoDescargaPdf> descargarPdf(
-    ComprobanteVenta comprobante,
-  ) async {
+    ComprobanteVenta comprobante, {
+    FormatoPdf formato = FormatoPdf.A4,
+  }) async {
     if (!redActivada) return const ResultadoDescargaPdf.sinRed();
     if (comprobante.serie == null || comprobante.correlativo == null) {
       return const ResultadoDescargaPdf.sinNumeroLocal();
@@ -297,6 +303,7 @@ class RepositorioMemoria implements Repositorio {
         utf8.encode(
           'Comprobante falso ${comprobante.tipoNombre} '
           '${comprobante.serieCorrelativo} '
+          '${formato.name} '
           'Total S/ ${comprobante.total.toStringAsFixed(2)}',
         ),
       ),

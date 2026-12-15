@@ -930,3 +930,63 @@ El segundo reproduce exactamente lo que le pasó a Rodrigo.
 - Las tres ventas trabadas no se rescatan: eran de prueba y Rodrigo las descartó.
 - Una venta sin sincronizar sigue mostrando **Total: S/ 0.00**, porque el total local solo
   se escribe con la respuesta del servidor. Es otro bug, va aparte.
+
+### E14 — Claude — elegir el formato de la representación impresa
+
+Rama `e14-formato-pdf`. Solo `app/`.
+
+El backend dibuja **los tres formatos desde siempre** (`VentaPdfService`, y el contrato ya
+los documenta en `GET /ventas/{id}/pdf?formato=`). La app pedía uno fijo:
+
+```dart
+queryParameters: {'formato': 'A4'},
+```
+
+Así que el ticket térmico existía, estaba testeado, y no había forma de pedirlo desde el
+celular. Medido contra el backend real, los tres salen distintos:
+
+| formato | tamaño de página |
+| --- | --- |
+| `A4` | 210 × 297 mm |
+| `TICKET_80` | **80 mm** de ancho, alto variable según las líneas |
+| `TICKET_58` | **58 mm** de ancho, alto variable |
+
+Los dos tickets no son dos diseños: son **los dos anchos de papel térmico** que se venden.
+80 mm es la impresora de mostrador, 58 mm la portátil chica.
+
+### Qué se cambió
+
+- `FormatoPdf` en `modelos.dart`, con los nombres exactos del contrato.
+- `descargarPdf(comprobante, {formato})` en la interfaz, en `RepositorioHttp` y en
+  `RepositorioMemoria`. Por defecto A4, así que ningún llamador viejo cambia de conducta.
+- Selector de formato en la pantalla del comprobante. Lo usan tanto "Ver comprobante" como
+  "Enviar por WhatsApp".
+- De paso: el PDF compartido deja de llamarse siempre `comprobante.pdf` y pasa a
+  `B001-00000009.pdf`. Al cliente le llegaban por WhatsApp varios archivos con el mismo
+  nombre.
+
+### El test, y cómo se comprobó
+
+Pide los tres formatos y mira qué viajó al servidor. Roto a propósito, volviendo a
+`'formato': 'A4'` fijo:
+
+```
+Expected: ['A4', 'TICKET_80', 'TICKET_58']
+  Actual: ['A4', 'A4', 'A4']
+```
+
+### Sobre el QR, que no se toca
+
+Rodrigo preguntó si el QR estaba mal porque solo lleva datos separados por `|`. **Está
+bien: es lo que exige la norma.** El Anexo C de la RS 113-2018 fija el contenido:
+
+> RUC | TIPO DE DOCUMENTO | SERIE | NUMERO | MTO TOTAL IGV | MTO TOTAL DEL COMPROBANTE |
+> FECHA DE EMISION | TIPO DE DOCUMENTO ADQUIRENTE | NUMERO DE DOCUMENTO ADQUIRENTE |
+> VALOR RESUMEN
+
+y además nivel de corrección **Q**, UTF-8, QR Code 2005, sin Micro QR, máximo 6 × 6 cm.
+`VentaPdfService.contenidoQr` ya cumple los diez campos en ese orden, con el valor resumen
+sacado del `<ds:DigestValue>` del XML firmado. **No se puede** reemplazarlo por una URL a
+SUNAT sin salirse de la norma, y SUNAT tampoco genera ninguna representación impresa: ésa
+es obligación del emisor. Si alguna vez queremos un enlace a "el original", va como
+**segundo** QR y apuntando a una página nuestra, lo que requiere la VPS con dominio.

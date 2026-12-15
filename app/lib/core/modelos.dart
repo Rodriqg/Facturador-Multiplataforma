@@ -37,6 +37,22 @@ enum EstadoComprobante {
   ANULADA,
 }
 
+/// Los tres formatos de representación impresa que el backend ya sabe
+/// dibujar (`GET /ventas/{id}/pdf?formato=`). Los dos tickets son los dos
+/// anchos de papel térmico que existen en el mercado: 80 mm es la impresora
+/// de mostrador, 58 mm la portátil chica.
+enum FormatoPdf {
+  A4('A4', 'Hoja A4'),
+  TICKET_80('80 mm', 'Ticket térmico 80 mm'),
+  TICKET_58('58 mm', 'Ticket térmico 58 mm');
+
+  const FormatoPdf(this.etiqueta, this.descripcion);
+
+  /// Texto corto, para que los tres entren en el selector de un celular.
+  final String etiqueta;
+  final String descripcion;
+}
+
 enum ResultadoPdfTipo {
   pdf,
   sinNumero,
