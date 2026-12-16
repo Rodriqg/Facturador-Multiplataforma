@@ -1108,3 +1108,59 @@ pieza: deberían ser `UNIDAD`. Dos cosas:
   comprobante);
 - y la pantalla de Productos **no tiene campo de unidad**: siempre manda `UNIDAD`, así que
   ni se puede arreglar desde la app ni se puede dar de alta un `SERVICIO`.
+
+### E17 — Claude — la cabecera del comprobante: emisor, documento y adquirente
+
+Rama `e17-cabecera-comprobante`. Solo `backend/` (y `.env.example`).
+
+Rodrigo pidió separar los datos de la tienda de los del cliente, como en los ejemplos de
+SUNAT, y preguntó si se podía poner la dirección de la tienda. Sí: **es obligatorio**.
+
+### Lo que dice la norma
+
+Del **Anexo II de la RS 318-2017** (boleta de venta electrónica), columnas *requisito
+mínimo* y *representación impresa*, las dos marcadas:
+
+| | campo |
+|---|---|
+| 2 | Apellidos y nombres, denominación o razón social |
+| 3 | Nombre comercial, si lo tuviera |
+| 4 | **Domicilio fiscal** |
+| 5 | Número de RUC |
+
+Del adquirente pide *"Tipo y número de documento"* y *"Apellidos y nombres"*, y solo cuando
+el importe pasa de S/ 700. **La dirección del adquirente no está en la lista**: se puede
+poner, no es obligatoria.
+
+Dos cosas más que salieron del mismo anexo:
+
+- La leyenda obligatoria es exactamente *"Representación impresa de la factura
+  electrónica"*, "solo en la representación impresa". Es la que ya usábamos.
+- Sobre la unidad de medida: *"No será necesario consignar la unidad de medida si ésta es
+  'NIU' (unidad) o 'ZZ'"*. E16 ya la callaba para `UNIDAD`; ahora también para `SERVICIO`.
+
+### Qué se cambió
+
+- **Bloque del emisor** arriba a la izquierda: razón social en negrita, nombre comercial,
+  domicilio fiscal, ubigeo.
+- **Recuadro del documento** arriba a la derecha, con RUC, denominación y número — como en
+  los ejemplos de SUNAT. En ticket no hay ancho para dos columnas, así que va apilado.
+- **Bloque del adquirente** debajo, separado por una regla horizontal.
+- La etiqueta del nombre **cambia con el documento**: `Apellidos y nombres` para una
+  persona, `Denominación o razón social` para una empresa. Antes era siempre "Cliente",
+  que no es ninguna de las dos.
+
+### El test
+
+`elNombreDelAdquirenteSeEtiquetaSegunSuDocumento` convierte al cliente en empresa y exige
+la etiqueta correcta. Roto a propósito, devolviendo "Cliente" como antes, fallan dos tests
+y el mensaje muestra el PDF entero: `... Cliente: Comercial Los Andes S.A.C. ...`.
+
+Suite completa: `Tests run: 46, Failures: 0` · `BUILD SUCCESS`.
+
+### Lo que falta, y no es código
+
+El `.env` local no tenía ninguno de los `SUNAT_*`, así que la cabecera salía vacía. Quedó
+cargado con datos **de prueba** (RUC `20000000001`, el público del beta) y el ubigeo real,
+Comas. Faltan, y son de Rodrigo: **razón social, nombre comercial y domicilio fiscal
+reales**, cuando tenga el RUC y el certificado.

@@ -73,12 +73,31 @@ class VentaPdfIntegracionTest {
                 if(formato.equals("A4")) {
                     assertTrue(texto.contains("CANT."),formato);
                     assertTrue(texto.contains("P. UNIT."),formato);
+                    // Los datos del documento van en su propio recuadro.
+                    assertTrue(texto.contains("B001-00000042"),formato);
                 }
+                // Bloque del emisor y bloque del adquirente, separados.
+                assertTrue(texto.contains("Comercio de Prueba"),formato);
+                assertTrue(texto.contains("Apellidos y nombres: Cliente PDF"),formato);
                 long imagenes=0;
                 for(var nombre:document.getPage(0).getResources().getXObjectNames())
                     if(document.getPage(0).getResources().getXObject(nombre) instanceof PDImageXObject) imagenes++;
                 assertEquals(1,imagenes,"QR embebido en "+formato);
             }
+        }
+    }
+
+    /// El anexo II de la RS 318-2017 pide "apellidos y nombres" para una
+    /// persona y "denominación o razón social" para una empresa. Antes la
+    /// etiqueta era siempre "Cliente", que no es ninguna de las dos.
+    @Test void elNombreDelAdquirenteSeEtiquetaSegunSuDocumento() throws Exception {
+        jdbc.update("update cliente set tipo_documento='RUC', numero_documento='20111111111', nombre='Comercial Los Andes S.A.C.'");
+        byte[] pdf=mvc.perform(get("/api/v1/ventas/{id}/pdf",numerada).param("formato","A4").accept(MediaType.APPLICATION_PDF))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try(var document=Loader.loadPDF(pdf)) {
+            String texto=new PDFTextStripper().getText(document).replaceAll("\\s+"," ");
+            assertTrue(texto.contains("Denominación o razón social: Comercial Los Andes S.A.C."),texto);
+            assertTrue(texto.contains("RUC: 20111111111"),texto);
         }
     }
 

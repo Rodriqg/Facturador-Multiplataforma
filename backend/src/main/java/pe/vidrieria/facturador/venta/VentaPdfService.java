@@ -85,16 +85,31 @@ public class VentaPdfService {
         float margin=ticket?10:42, font=ticket?8:10, leading=ticket?11:15;
         float util=width-2*margin, borde=margin+util;
         List<Linea> lineas=new ArrayList<>();
-        texto(lineas,razonSocial,margin,util,font,false); texto(lineas,nombreComercial,margin,util,font,false);
-        texto(lineas,"RUC "+campo(rucEmisor),margin,util,font,false);
-        texto(lineas,direccionEmisor,margin,util,font,false); texto(lineas,ubigeo,margin,util,font,false);
-        texto(lineas,v.tipo().equals("FACTURA")?"FACTURA ELECTRÓNICA":"BOLETA DE VENTA ELECTRÓNICA",margin,util,font,true);
-        texto(lineas,"Nro. "+v.serie()+"-"+String.format(java.util.Locale.ROOT,"%08d",v.correlativo()),margin,util,font,true);
-        texto(lineas,"Fecha de emisión: "+v.fecha(),margin,util,font,false); texto(lineas,"Moneda: PEN",margin,util,font,false);
-        texto(lineas,"Cliente: "+v.nombreCliente(),margin,util,font,false);
+        String denominacion=v.tipo().equals("FACTURA")?"FACTURA ELECTRÓNICA":"BOLETA DE VENTA ELECTRÓNICA";
+        String numero=v.serie()+"-"+String.format(java.util.Locale.ROOT,"%08d",v.correlativo());
+        // En A4 los datos del documento van en un recuadro aparte, a la derecha,
+        // como en los ejemplos de SUNAT. El bloque del emisor ocupa la columna
+        // izquierda, así que se le acorta el ancho para que no corra por debajo.
+        float anchoCaja=ticket?0:170, utilEmisor=ticket?util:util-anchoCaja-12;
+        texto(lineas,razonSocial,margin,utilEmisor,font,true);
+        texto(lineas,nombreComercial,margin,utilEmisor,font,false);
+        texto(lineas,direccionEmisor,margin,utilEmisor,font,false);
+        texto(lineas,ubigeo,margin,utilEmisor,font,false);
+        if(ticket) {
+            texto(lineas,"RUC "+campo(rucEmisor),margin,util,font,false);
+            lineas.add(new Linea(List.of()));
+            texto(lineas,denominacion,margin,util,font,true);
+            texto(lineas,"Nro. "+numero,margin,util,font,true);
+        } else while(lineas.size()<5) lineas.add(new Linea(List.of()));
+        lineas.add(new Linea(List.of(),true));
+        texto(lineas,"Fecha de emisión: "+v.fecha(),margin,util,font,false);
+        texto(lineas,"Moneda: PEN",margin,util,font,false);
+        // El anexo pide "apellidos y nombres" para una persona y "denominación o
+        // razón social" para una empresa: no es el mismo dato con otro nombre.
+        texto(lineas,etiquetaNombre(v.tipoDocumento())+": "+v.nombreCliente(),margin,util,font,false);
         if(v.numeroDocumento()!=null) texto(lineas,etiquetaDocumento(v.tipoDocumento())+": "+v.numeroDocumento(),margin,util,font,false);
         if(v.direccionCliente()!=null && !v.direccionCliente().isBlank()) texto(lineas,"Dirección: "+v.direccionCliente(),margin,util,font,false);
-        lineas.add(new Linea(List.of()));
+        lineas.add(new Linea(List.of(),true));
         if(ticket) detalleTicket(lineas,items,margin,borde,util,font); else detalleA4(lineas,items,margin,borde,font);
         lineas.add(new Linea(List.of()));
         texto(lineas,"Op. gravada: S/ "+formato(v.opGravada()),margin,util,font,false);
@@ -111,8 +126,12 @@ public class VentaPdfService {
             float y=height-margin-font;
             PDPage page=new PDPage(pageSize); doc.addPage(page);
             PDPageContentStream content=new PDPageContentStream(doc,page);
+            if(!ticket) recuadroDocumento(content,borde-170,height-margin-70,170,70,font,campo(rucEmisor),denominacion,numero);
             for(Linea linea:lineas) {
                 if(!ticket && y<margin+qrSize+leading) { content.close(); page=new PDPage(pageSize);doc.addPage(page);content=new PDPageContentStream(doc,page);y=height-margin-font; }
+                if(linea.regla()) {
+                    content.setLineWidth(0.5f); content.moveTo(margin,y+font*0.9f); content.lineTo(borde,y+font*0.9f); content.stroke();
+                }
                 for(Celda celda:linea.celdas()) {
                     PDType1Font tipografia=celda.negrita()?BOLD:REGULAR;
                     float x=celda.derecha()?celda.x()-ancho(celda.texto(),tipografia,font):celda.x();
@@ -223,6 +242,9 @@ public class VentaPdfService {
         if(!line.isEmpty()) result.add(line.toString());return result;
     }
     private static String codigoDocumento(String tipo) { return switch(tipo) { case "RUC"->"6";case "DNI"->"1";case "CE"->"4";default->"0";}; }
+    private static String etiquetaNombre(String tipo) {
+        return "RUC".equals(tipo)?"Denominación o razón social":"Apellidos y nombres";
+    }
     private static String etiquetaDocumento(String tipo) { return switch(tipo) { case "RUC"->"RUC";case "DNI"->"DNI";case "CE"->"CE";default->"Documento";}; }
     private static String unidad(String unidad) {
         if(unidad==null) return "UND";
@@ -232,7 +254,7 @@ public class VentaPdfService {
     /// 153.00" no agrega nada, y peor, "6 MTR" se lee como seis metros cuando
     /// en realidad son seis cortes. Solo se imprime si de verdad cambia algo.
     private static String unidadTicket(String unidad) {
-        return unidad==null||unidad.equals("UNIDAD")?"":unidad(unidad);
+        return unidad==null||unidad.equals("UNIDAD")||unidad.equals("SERVICIO")?"":unidad(unidad);
     }
     private static String entero(BigDecimal value) { return value==null?"":value.stripTrailingZeros().toPlainString(); }
     /// El precio unitario puede llevar más de dos decimales, pero nunca menos:
@@ -260,6 +282,24 @@ public class VentaPdfService {
     /// Una celda dibujada en una posición fija. `derecha` alinea el borde
     /// derecho del texto en `x`, que es lo que hace que los importes queden en
     /// columna y no corridos según el largo de la descripción.
+    /// Los datos del documento van encerrados, arriba a la derecha, que es como
+    /// los muestran los ejemplos de SUNAT: así se leen de un vistazo sin
+    /// confundirse con los datos de la vidriería que están al lado.
+    private void recuadroDocumento(PDPageContentStream c,float x,float y,float w,float h,float font,
+            String ruc,String denominacion,String numero) throws java.io.IOException {
+        c.setLineWidth(1f); c.addRect(x,y,w,h); c.stroke();
+        float centro=x+w/2, fila=y+h-font-8;
+        centrado(c,"RUC "+ruc,centro,fila,font,BOLD);
+        centrado(c,denominacion,centro,fila-font-6,font-1,BOLD);
+        centrado(c,numero,centro,fila-2*font-14,font,BOLD);
+    }
+    private static void centrado(PDPageContentStream c,String texto,float centro,float y,float font,PDType1Font tipo) throws java.io.IOException {
+        if(texto==null||texto.isBlank()) return;
+        c.beginText(); c.setFont(tipo,font);
+        c.newLineAtOffset(centro-ancho(texto,tipo,font)/2,y); c.showText(texto); c.endText();
+    }
     private record Celda(String texto,float x,boolean derecha,boolean negrita) { }
-    private record Linea(List<Celda> celdas) { }
+    private record Linea(List<Celda> celdas,boolean regla) {
+        Linea(List<Celda> celdas) { this(celdas,false); }
+    }
 }
