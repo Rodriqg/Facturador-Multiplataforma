@@ -13,12 +13,34 @@ import static org.junit.jupiter.api.Assertions.*;
 class GeneradorXmlSunatTest {
     private final GeneradorXmlSunat generador = new GeneradorXmlSunat();
 
+    /// `venta_item.unidad_sunat` guarda el valor del contrato (UNIDAD, METRO,
+    /// SERVICIO), y `EmisionFacturasWorker` lo pasa tal cual. El XML, en cambio,
+    /// necesita el código del catálogo 03. Las pruebas de acá le entregaban
+    /// "NIU" a mano, así que nunca ejercitaron la traducción: una factura real
+    /// salía con unitCode="METRO", que no existe en el catálogo.
+    @Test void laUnidadDelContratoSeTraduceAlCatalogo03() throws Exception {
+        assertEquals("NIU", unitCodeDe("UNIDAD"));
+        assertEquals("MTR", unitCodeDe("METRO"));
+        assertEquals("ZZ", unitCodeDe("SERVICIO"));
+    }
+
+    private String unitCodeDe(String unidadDelContrato) throws Exception {
+        var doc = generador.factura(new GeneradorXmlSunat.Factura("20123456789", "Vidriería Demo", "F001", 42,
+                LocalDate.of(2026, 12, 12), "RUC", "20111111111", "Cliente Demo", List.of(
+                new GeneradorXmlSunat.Item("Vidrio cortado", unidadDelContrato, new BigDecimal("1"),
+                        new BigDecimal("93.220000"), new BigDecimal("93.22"), new BigDecimal("16.78"),
+                        new BigDecimal("110.00")))));
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance(); f.setNamespaceAware(true);
+        Document xml = f.newDocumentBuilder().parse(new ByteArrayInputStream(doc));
+        return xml.getElementsByTagNameNS("*", "InvoicedQuantity").item(0).getAttributes().item(0).getNodeValue();
+    }
+
     @Test void facturaXmlMantieneCodigoNumeroUnidadYTotales() throws Exception {
         var doc = generador.factura(new GeneradorXmlSunat.Factura("20123456789", "Vidriería Demo", "F001", 42,
                 LocalDate.of(2026, 12, 12), "RUC", "20111111111", "Cliente Demo", List.of(
-                new GeneradorXmlSunat.Item("Vidrio cortado", "NIU", new BigDecimal("1"), new BigDecimal("93.220000"),
+                new GeneradorXmlSunat.Item("Vidrio cortado", "UNIDAD", new BigDecimal("1"), new BigDecimal("93.220000"),
                         new BigDecimal("93.22"), new BigDecimal("16.78"), new BigDecimal("110.00")),
-                new GeneradorXmlSunat.Item("Accesorio", "NIU", new BigDecimal("1"), new BigDecimal("11.016667"),
+                new GeneradorXmlSunat.Item("Accesorio", "UNIDAD", new BigDecimal("1"), new BigDecimal("11.016667"),
                         new BigDecimal("11.02"), new BigDecimal("1.98"), new BigDecimal("13.00")))));
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance(); f.setNamespaceAware(true);
         Document xml = f.newDocumentBuilder().parse(new ByteArrayInputStream(doc));
@@ -48,7 +70,7 @@ class GeneradorXmlSunatTest {
     @Test void totalesInconsistentesSeRechazanAlConstruirXmlFactura() {
         var factura = new GeneradorXmlSunat.Factura("20123456789", "Vidriería Demo", "F001", 9,
                 LocalDate.of(2026, 12, 12), "RUC", "20111111111", "Cliente Demo", List.of(
-                new GeneradorXmlSunat.Item("Vidrio", "NIU", BigDecimal.ONE, new BigDecimal("10"),
+                new GeneradorXmlSunat.Item("Vidrio", "UNIDAD", BigDecimal.ONE, new BigDecimal("10"),
                         new BigDecimal("10.00"), new BigDecimal("1.80"), new BigDecimal("12.00"))));
         assertThrows(IllegalArgumentException.class, () -> generador.factura(factura));
     }
@@ -91,7 +113,7 @@ class GeneradorXmlSunatTest {
             var firma=new FirmadorXmlSunat(p12.toString(),"fixture-pass");
             byte[] xml=generador.factura(new GeneradorXmlSunat.Factura("20123456789","Vidriería Demo","F001",1,
                     LocalDate.of(2026,12,12),"RUC","20111111111","Cliente Demo",List.of(new GeneradorXmlSunat.Item(
-                    "Vidrio","NIU",BigDecimal.ONE,new BigDecimal("8.4745762712"),new BigDecimal("8.47"),new BigDecimal("1.53"),new BigDecimal("10.00")))));
+                    "Vidrio","UNIDAD",BigDecimal.ONE,new BigDecimal("8.4745762712"),new BigDecimal("8.47"),new BigDecimal("1.53"),new BigDecimal("10.00")))));
             byte[] firmado=firma.firmar(xml);
             DocumentBuilderFactory factory=DocumentBuilderFactory.newInstance(); factory.setNamespaceAware(true);
             Document parsed=factory.newDocumentBuilder().parse(new ByteArrayInputStream(firmado));

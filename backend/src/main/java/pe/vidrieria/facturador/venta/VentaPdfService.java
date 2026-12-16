@@ -162,7 +162,7 @@ public class VentaPdfService {
         texto(lineas,"DETALLE",margin,util,font,true);
         for(Detalle item:items) {
             texto(lineas,descripcion(item),margin,util,font,false);
-            String izquierda=entero(item.cantidad())+" "+unidad(item.unidad())+" x "+importe(item.precio());
+            String izquierda=entero(item.cantidad())+" "+unidadTicket(item.unidad())+" x "+importe(item.precio());
             lineas.add(new Linea(List.of(new Celda(izquierda.replace("  "," "),margin,false,false),
                     new Celda(formato(item.importe()),borde,true,false))));
         }
@@ -227,6 +227,12 @@ public class VentaPdfService {
     private static String unidad(String unidad) {
         if(unidad==null) return "UND";
         return switch(unidad) { case "METRO"->"MTR"; case "SERVICIO"->"SERV"; default->"UND"; };
+    }
+    /// En el ticket la unidad se calla cuando es la de siempre: "6 UND x
+    /// 153.00" no agrega nada, y peor, "6 MTR" se lee como seis metros cuando
+    /// en realidad son seis cortes. Solo se imprime si de verdad cambia algo.
+    private static String unidadTicket(String unidad) {
+        return unidad==null||unidad.equals("UNIDAD")?"":unidad(unidad);
     }
     private static String entero(BigDecimal value) { return value==null?"":value.stripTrailingZeros().toPlainString(); }
     /// El precio unitario puede llevar más de dos decimales, pero nunca menos:

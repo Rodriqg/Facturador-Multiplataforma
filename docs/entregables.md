@@ -1052,3 +1052,59 @@ En la cabecera del PDF sale `RUC` sin número, y faltan razón social y direcci�
 bug: `SUNAT_RUC`, `SUNAT_RAZON_SOCIAL` y `SUNAT_DIRECCION` están vacíos en el `.env` local.
 **El primer campo del QR también sale vacío por lo mismo.** Hay que llenarlos cuando esté el
 RUC real de la vidriería, y antes de emitir nada de verdad.
+
+### E16 — Claude — la unidad: en el XML estaba mal, en el ticket engañaba
+
+Rama `e16-unidad-sunat`. Solo `backend/`.
+
+Rodrigo miró `6 MTR x 153.00` y dijo que eso se lee como **seis metros** cuando son **seis
+cortes de vidrio**. Tenía razón, y mirando por qué apareció salió algo peor.
+
+### El bug: el XML llevaba una unidad que no existe
+
+`venta_item.unidad_sunat` guarda el valor del contrato (`UNIDAD`, `METRO`, `SERVICIO`).
+`EmisionFacturasWorker` lo lee y `GeneradorXmlSunat` lo ponía **tal cual** en el XML:
+
+```java
+.unidadMedida(i.unidadSunat())
+```
+
+Pero el XML necesita el código del **catálogo 03** de SUNAT: `NIU`, `MTR`, `ZZ`. El propio
+contrato lo dice en `modelo-datos.md`: *`UNIDAD`(NIU) | `METRO`(MTR) | `SERVICIO`(ZZ)*. O
+sea: una factura real salía con `unitCode="METRO"`, que no existe.
+
+**Por qué nadie lo vio.** Dos razones, y las dos son interesantes:
+
+1. La boleta de E11a que SUNAT aceptó viajó por **resumen diario**, que no lleva la unidad
+   de cada ítem. El camino que sí la lleva —la factura individual— nunca se recorrió de
+   verdad contra el beta.
+2. Todos los tests le pasaban `"NIU"` **a mano** al generador. Production le pasa lo que
+   hay en la base. El test estaba de acuerdo con un dato que production nunca produce: el
+   mismo patrón que vengo marcándole a los agentes desde la ola 5, acá en nuestro backend.
+
+Probado antes de arreglar:
+
+```
+org.opentest4j.AssertionFailedError: expected: <NIU> but was: <UNIDAD>
+```
+
+### Qué se cambió
+
+- `GeneradorXmlSunat.codigoUnidad()` traduce `UNIDAD→NIU`, `METRO→MTR`, `SERVICIO→ZZ`, y
+  **revienta** ante cualquier otra cosa. Mejor fallar al generar que mandarle a SUNAT un
+  código inventado.
+- Los tests ahora le entregan el valor del contrato, no el código ya traducido, que es lo
+  que hace production.
+- En el ticket la unidad **se calla cuando es `UNIDAD`**: `6 x 153.00` en vez de
+  `6 UND x 153.00`. En A4 la columna UM se mantiene, porque ahí sí hay lugar y es un
+  documento formal.
+
+### Lo que queda abierto, y no es código
+
+Los tres vidrios de la base están guardados con `unidad_sunat = METRO`, pero se venden por
+pieza: deberían ser `UNIDAD`. Dos cosas:
+
+- hay que corregir esos productos (decisión de Rodrigo, porque cambia lo que dice el
+  comprobante);
+- y la pantalla de Productos **no tiene campo de unidad**: siempre manda `UNIDAD`, así que
+  ni se puede arreglar desde la app ni se puede dar de alta un `SERVICIO`.

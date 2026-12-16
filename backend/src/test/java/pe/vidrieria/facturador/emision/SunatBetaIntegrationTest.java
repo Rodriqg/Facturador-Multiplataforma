@@ -95,7 +95,7 @@ class SunatBetaIntegrationTest {
             assertEquals(0,process.waitFor(),new String(process.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
             var generador=new GeneradorXmlSunat();
             byte[] unsigned=generador.factura(new GeneradorXmlSunat.Factura(ruc,razon,"F001",numero,LocalDate.now(),
-                    "RUC",cliente,"Cliente de prueba",List.of(new GeneradorXmlSunat.Item("Prueba de integración beta","NIU",
+                    "RUC",cliente,"Cliente de prueba",List.of(new GeneradorXmlSunat.Item("Prueba de integración beta","UNIDAD",
                     BigDecimal.ONE,new BigDecimal("8.4745762712"),new BigDecimal("8.47"),new BigDecimal("1.53"),new BigDecimal("10.00")))));
             byte[] signed=new FirmadorXmlSunat(p12.toString(),"fixture-pass").firmar(unsigned);
             var adapter=new SunatDirectoAdapter("https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService",ruc,"MODDATOS","MODDATOS");
@@ -107,7 +107,7 @@ class SunatBetaIntegrationTest {
             var pdfs=new VentaPdfService(new JdbcTemplate(),ruc,razon,"","","");
             byte[] pdf=pdfs.representar(new VentaPdfService.Representacion("FACTURA","F001",numero,LocalDate.now(),
                             new BigDecimal("8.47"),new BigDecimal("1.53"),new BigDecimal("10.00"),null,"RUC",cliente,
-                            "Cliente de prueba",null),List.of(new VentaPdfService.Detalle("Prueba de integraciÃ³n beta","NIU",
+                            "Cliente de prueba",null),List.of(new VentaPdfService.Detalle("Prueba de integraciÃ³n beta","UNIDAD",
                             BigDecimal.ONE,new BigDecimal("10.00"),new BigDecimal("10.00"),new BigDecimal("8.47"),new BigDecimal("1.53"))),
                     "TICKET_80",digest);
             try(var pdfDoc=Loader.loadPDF(pdf)) {
