@@ -34,7 +34,7 @@ public class GeneradorXmlSunat {
                 .cliente(cliente(entrada.tipoDocumentoCliente(), entrada.numeroDocumentoCliente(), entrada.nombreCliente()))
                 .tasaIgv(new BigDecimal("0.18"))
                 .detalles(entrada.items().stream().map(i -> DocumentoVentaDetalle.builder()
-                        .descripcion(i.descripcion()).unidadMedida(i.unidadSunat()).cantidad(i.cantidad())
+                        .descripcion(i.descripcion()).unidadMedida(codigoUnidad(i.unidadSunat())).cantidad(i.cantidad())
                         .precio(i.valorUnitario()).precioConImpuestos(false).tasaIgv(new BigDecimal("0.18"))
                         .igv(i.igv()).igvBaseImponible(i.valorVenta()).igvTipo("10").build()).toList())
                 .build();
@@ -48,6 +48,22 @@ public class GeneradorXmlSunat {
             throw new IllegalStateException("OpenUBL generó una factura incompleta");
         validarTotalesXml(xml,op,igv,total);
         return bytesUtf8(xml);
+    }
+
+    /// `venta_item.unidad_sunat` guarda el valor del contrato; el XML necesita
+    /// el código del catálogo 03 de SUNAT. Antes se pasaba tal cual, así que
+    /// una factura real salía con unitCode="METRO", que no existe en el
+    /// catálogo. No apareció antes porque la boleta de E11a viajó por resumen
+    /// diario, que no lleva la unidad de cada ítem.
+    static String codigoUnidad(String unidadDelContrato) {
+        if (unidadDelContrato == null) return "NIU";
+        return switch (unidadDelContrato) {
+            case "UNIDAD" -> "NIU";
+            case "METRO" -> "MTR";
+            case "SERVICIO" -> "ZZ";
+            default -> throw new IllegalArgumentException(
+                    "Unidad fuera del catálogo 03 de SUNAT: " + unidadDelContrato);
+        };
     }
 
     private void validarTotalesXml(String xml, BigDecimal op, BigDecimal igv, BigDecimal total) {
