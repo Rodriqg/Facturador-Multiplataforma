@@ -1164,3 +1164,43 @@ El `.env` local no tenía ninguno de los `SUNAT_*`, así que la cabecera salía 
 cargado con datos **de prueba** (RUC `20000000001`, el público del beta) y el ubigeo real,
 Comas. Faltan, y son de Rodrigo: **razón social, nombre comercial y domicilio fiscal
 reales**, cuando tenga el RUC y el certificado.
+
+### E18 — Claude — la cabecera, ajustada a los comprobantes que la tienda ya emite
+
+Rama `e18-cabecera-como-el-ejemplo`. Solo `backend/`.
+
+Rodrigo pasó dos comprobantes reales de la vidriería (en `data/`, que está ignorado por
+git) y tres correcciones sobre E17.
+
+### Qué se cambió
+
+- **Etiquetas**: `Señor(es)` para una persona y `Razón social` para una empresa, que es
+  como las nombra la vidriería hoy. E17 usaba las del anexo —"apellidos y nombres",
+  "denominación o razón social"—, correctas pero más largas y ajenas.
+- **El nombre comercial va primero**, encima de la razón social, las dos en negrita. Así
+  está en los comprobantes que ya emite: lo que el cliente reconoce es el nombre del
+  negocio, no el nombre de la persona.
+- **El recuadro del documento se ajusta a su contenido.** Medía 70 pt para tres líneas de
+  14: sobraban 16 pt abajo y unos cuantos arriba, y se veía como un renglón vacío dentro de
+  la caja. Ahora `CAJA_ALTO = 52`, que es 3 × 14 más 5 de aire arriba y abajo. Además el
+  orden dentro de la caja es el del ejemplo: denominación, `RUC: …`, número.
+
+### Lo que no es código, y es lo que faltaba
+
+La cabecera salía en blanco porque el `.env` local no tenía los `SUNAT_*`. Ya está cargado
+con los datos reales sacados de `data/`: nombre comercial, razón social, RUC, domicilio
+fiscal y ubigeo.
+
+**Eso vive solo en `despliegue/.env`, que git ignora. El repo es público: no debe aparecer
+en ningún archivo versionado, ni en un test, ni en un ejemplo.** Los tests siguen usando el
+RUC `20000000001`, el público del beta.
+
+### Una diferencia que no se copia
+
+El ejemplo de la tienda termina con *"Esta es una representación impresa … generada en el
+Sistema de la SUNAT"*. Esa leyenda es de los comprobantes emitidos **desde el portal de
+SUNAT con Clave SOL**. Nosotros emitimos desde sistema propio, así que la nuestra es la que
+manda el anexo: *"Representación impresa de la boleta de venta electrónica"*. Copiar la
+otra sería declarar algo falso.
+
+Suite completa: `Tests run: 46, Failures: 0` · `BUILD SUCCESS`.

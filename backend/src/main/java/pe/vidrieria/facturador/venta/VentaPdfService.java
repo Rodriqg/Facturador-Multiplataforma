@@ -91,8 +91,8 @@ public class VentaPdfService {
         // como en los ejemplos de SUNAT. El bloque del emisor ocupa la columna
         // izquierda, así que se le acorta el ancho para que no corra por debajo.
         float anchoCaja=ticket?0:170, utilEmisor=ticket?util:util-anchoCaja-12;
+        texto(lineas,nombreComercial,margin,utilEmisor,font,true);
         texto(lineas,razonSocial,margin,utilEmisor,font,true);
-        texto(lineas,nombreComercial,margin,utilEmisor,font,false);
         texto(lineas,direccionEmisor,margin,utilEmisor,font,false);
         texto(lineas,ubigeo,margin,utilEmisor,font,false);
         if(ticket) {
@@ -126,7 +126,7 @@ public class VentaPdfService {
             float y=height-margin-font;
             PDPage page=new PDPage(pageSize); doc.addPage(page);
             PDPageContentStream content=new PDPageContentStream(doc,page);
-            if(!ticket) recuadroDocumento(content,borde-170,height-margin-70,170,70,font,campo(rucEmisor),denominacion,numero);
+            if(!ticket) recuadroDocumento(content,borde-180,height-margin-CAJA_ALTO,180,font,campo(rucEmisor),denominacion,numero);
             for(Linea linea:lineas) {
                 if(!ticket && y<margin+qrSize+leading) { content.close(); page=new PDPage(pageSize);doc.addPage(page);content=new PDPageContentStream(doc,page);y=height-margin-font; }
                 if(linea.regla()) {
@@ -243,7 +243,7 @@ public class VentaPdfService {
     }
     private static String codigoDocumento(String tipo) { return switch(tipo) { case "RUC"->"6";case "DNI"->"1";case "CE"->"4";default->"0";}; }
     private static String etiquetaNombre(String tipo) {
-        return "RUC".equals(tipo)?"Denominación o razón social":"Apellidos y nombres";
+        return "RUC".equals(tipo)?"Razón social":"Señor(es)";
     }
     private static String etiquetaDocumento(String tipo) { return switch(tipo) { case "RUC"->"RUC";case "DNI"->"DNI";case "CE"->"CE";default->"Documento";}; }
     private static String unidad(String unidad) {
@@ -285,13 +285,14 @@ public class VentaPdfService {
     /// Los datos del documento van encerrados, arriba a la derecha, que es como
     /// los muestran los ejemplos de SUNAT: así se leen de un vistazo sin
     /// confundirse con los datos de la vidriería que están al lado.
-    private void recuadroDocumento(PDPageContentStream c,float x,float y,float w,float h,float font,
+    private static final float CAJA_ALTO=52, CAJA_FILA=14, CAJA_AIRE=5;
+    private void recuadroDocumento(PDPageContentStream c,float x,float y,float w,float font,
             String ruc,String denominacion,String numero) throws java.io.IOException {
-        c.setLineWidth(1f); c.addRect(x,y,w,h); c.stroke();
-        float centro=x+w/2, fila=y+h-font-8;
-        centrado(c,"RUC "+ruc,centro,fila,font,BOLD);
-        centrado(c,denominacion,centro,fila-font-6,font-1,BOLD);
-        centrado(c,numero,centro,fila-2*font-14,font,BOLD);
+        c.setLineWidth(1f); c.addRect(x,y,w,CAJA_ALTO); c.stroke();
+        float centro=x+w/2, fila=y+CAJA_ALTO-CAJA_AIRE-font;
+        centrado(c,denominacion,centro,fila,font-1,BOLD);
+        centrado(c,"RUC: "+ruc,centro,fila-CAJA_FILA,font,BOLD);
+        centrado(c,numero,centro,fila-2*CAJA_FILA,font,BOLD);
     }
     private static void centrado(PDPageContentStream c,String texto,float centro,float y,float font,PDType1Font tipo) throws java.io.IOException {
         if(texto==null||texto.isBlank()) return;
