@@ -47,9 +47,13 @@ class VentaPdfIntegracionTest {
                 cliente,"SIN_DOCUMENTO",null,"Cliente PDF","Lima",ahora,ahora);
         insertarVenta(numerada,cliente,"NUMERADA","B001",42);
         insertarVenta(pendiente,cliente,"PENDIENTE",null,null);
-        jdbc.update("insert into venta_item(venta_id,descripcion,unidad_sunat,cantidad,modo_precio,precio_unitario_con_igv,valor_unitario,importe_con_igv,valor_venta,igv) values(?,?,?,?,?,?,?,?,?,?)",
-                numerada,"Espejo 30 x 50 cm","UNIDAD",1,"UNITARIO",new java.math.BigDecimal("123.000000"),
-                new java.math.BigDecimal("104.2372881356"),new java.math.BigDecimal("123.00"),new java.math.BigDecimal("104.24"),new java.math.BigDecimal("18.76"));
+        // 3 x 41.00 = 123.00, que es el total de la venta: el precio unitario
+        // y el importe son distintos a propósito, para que una sola cifra no
+        // pueda hacer pasar las dos columnas.
+        jdbc.update("insert into venta_item(venta_id,descripcion,unidad_sunat,ancho_cm,alto_cm,cantidad,modo_precio,precio_unitario_con_igv,valor_unitario,importe_con_igv,valor_venta,igv) values(?,?,?,?,?,?,?,?,?,?,?,?)",
+                numerada,"Espejo","METRO",new java.math.BigDecimal("13.00"),new java.math.BigDecimal("50.00"),3,"UNITARIO",
+                new java.math.BigDecimal("41.000000"),
+                new java.math.BigDecimal("34.7457627119"),new java.math.BigDecimal("123.00"),new java.math.BigDecimal("104.24"),new java.math.BigDecimal("18.76"));
     }
 
     @Test void generaPdfConLeyendaYQrEnLosTresFormatos() throws Exception {
@@ -61,6 +65,15 @@ class VentaPdfIntegracionTest {
                 assertTrue(texto.contains("Representación impresa de la boleta de venta electrónica"),formato);
                 assertTrue(texto.contains("20000000001"),formato);
                 assertTrue(texto.contains("IGV: S/ 18.76"),formato);
+                // La medida es lo que identifica la pieza: sin ella, tres cortes
+                // distintos del mismo vidrio salen con el mismo texto.
+                assertTrue(texto.contains("Espejo (13 x 50 cm)"),formato);
+                // El precio unitario salía como "S/ 41", a medio escribir.
+                assertTrue(texto.contains("41.00"),formato);
+                if(formato.equals("A4")) {
+                    assertTrue(texto.contains("CANT."),formato);
+                    assertTrue(texto.contains("P. UNIT."),formato);
+                }
                 long imagenes=0;
                 for(var nombre:document.getPage(0).getResources().getXObjectNames())
                     if(document.getPage(0).getResources().getXObject(nombre) instanceof PDImageXObject) imagenes++;
