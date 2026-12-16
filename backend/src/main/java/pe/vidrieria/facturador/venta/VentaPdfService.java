@@ -59,8 +59,9 @@ public class VentaPdfService {
         Representacion venta=encabezados.getFirst();
         if (venta.serie()==null || venta.correlativo()==null || venta.fecha()==null)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"La venta aún no tiene número asignado");
-        List<Detalle> items=jdbc.query("select descripcion,unidad_sunat,cantidad,precio_unitario_con_igv,importe_con_igv,valor_venta,igv from venta_item where venta_id=? order by id",
-                (rs,n)->new Detalle(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7)),id);
+        List<Detalle> items=jdbc.query("select descripcion,unidad_sunat,cantidad,precio_unitario_con_igv,importe_con_igv,valor_venta,igv,ancho_cm,alto_cm from venta_item where venta_id=? order by id",
+                (rs,n)->new Detalle(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7),
+                        rs.getBigDecimal(8),rs.getBigDecimal(9)),id);
         String digest=digestValorResumen(id);
         return representar(venta,items,formato,digest);
     }
@@ -82,36 +83,43 @@ public class VentaPdfService {
         boolean ticket=!formato.equals("A4");
         float width=formato.equals("TICKET_58")?164.41f:formato.equals("TICKET_80")?226.77f:PDRectangle.A4.getWidth();
         float margin=ticket?10:42, font=ticket?8:10, leading=ticket?11:15;
-        List<String> lines=new ArrayList<>();
-        add(lines,razonSocial); add(lines,nombreComercial); add(lines,"RUC "+campo(rucEmisor)); add(lines,direccionEmisor); add(lines,ubigeo);
-        add(lines,v.tipo().equals("FACTURA")?"FACTURA ELECTRÓNICA":"BOLETA DE VENTA ELECTRÓNICA");
-        add(lines,"Nro. "+v.serie()+"-"+String.format(java.util.Locale.ROOT,"%08d",v.correlativo()));
-        add(lines,"Fecha de emisión: "+v.fecha()); add(lines,"Moneda: PEN");
-        add(lines,"Cliente: "+v.nombreCliente());
-        if(v.numeroDocumento()!=null) add(lines,etiquetaDocumento(v.tipoDocumento())+": "+v.numeroDocumento());
-        if(v.direccionCliente()!=null && !v.direccionCliente().isBlank()) add(lines,"Dirección: "+v.direccionCliente());
-        add(lines,""); add(lines,"DETALLE");
-        for(Detalle item:items) {
-            add(lines,item.descripcion());
-            add(lines,item.cantidad().stripTrailingZeros().toPlainString()+" "+unidad(item.unidad())+" x S/ "+formatoUnitario(item.precio())+
-                    " = S/ "+formato(item.importe()));
-        }
-        add(lines,""); add(lines,"Op. gravada: S/ "+formato(v.opGravada())); add(lines,"IGV: S/ "+formato(v.igv()));
-        add(lines,"IMPORTE TOTAL: S/ "+formato(v.total()));
-        if(v.observacion()!=null && !v.observacion().isBlank()) { add(lines,""); add(lines,v.observacion()); }
-        add(lines,""); add(lines,v.tipo().equals("FACTURA")?"Representación impresa de la factura electrónica":"Representación impresa de la boleta de venta electrónica");
+        float util=width-2*margin, borde=margin+util;
+        List<Linea> lineas=new ArrayList<>();
+        texto(lineas,razonSocial,margin,util,font,false); texto(lineas,nombreComercial,margin,util,font,false);
+        texto(lineas,"RUC "+campo(rucEmisor),margin,util,font,false);
+        texto(lineas,direccionEmisor,margin,util,font,false); texto(lineas,ubigeo,margin,util,font,false);
+        texto(lineas,v.tipo().equals("FACTURA")?"FACTURA ELECTRÓNICA":"BOLETA DE VENTA ELECTRÓNICA",margin,util,font,true);
+        texto(lineas,"Nro. "+v.serie()+"-"+String.format(java.util.Locale.ROOT,"%08d",v.correlativo()),margin,util,font,true);
+        texto(lineas,"Fecha de emisión: "+v.fecha(),margin,util,font,false); texto(lineas,"Moneda: PEN",margin,util,font,false);
+        texto(lineas,"Cliente: "+v.nombreCliente(),margin,util,font,false);
+        if(v.numeroDocumento()!=null) texto(lineas,etiquetaDocumento(v.tipoDocumento())+": "+v.numeroDocumento(),margin,util,font,false);
+        if(v.direccionCliente()!=null && !v.direccionCliente().isBlank()) texto(lineas,"Dirección: "+v.direccionCliente(),margin,util,font,false);
+        lineas.add(new Linea(List.of()));
+        if(ticket) detalleTicket(lineas,items,margin,borde,util,font); else detalleA4(lineas,items,margin,borde,font);
+        lineas.add(new Linea(List.of()));
+        texto(lineas,"Op. gravada: S/ "+formato(v.opGravada()),margin,util,font,false);
+        texto(lineas,"IGV: S/ "+formato(v.igv()),margin,util,font,false);
+        texto(lineas,"IMPORTE TOTAL: S/ "+formato(v.total()),margin,util,font,true);
+        if(v.observacion()!=null && !v.observacion().isBlank()) { lineas.add(new Linea(List.of())); texto(lineas,v.observacion(),margin,util,font,false); }
+        lineas.add(new Linea(List.of()));
+        texto(lineas,v.tipo().equals("FACTURA")?"Representación impresa de la factura electrónica":"Representación impresa de la boleta de venta electrónica",margin,util,font,false);
 
         int qrSize=ticket?Math.max(64,Math.min(100,(int)(width-2*margin))):150;
-        float height=ticket?Math.max(260,(lines.size()+4)*leading+qrSize+2*margin+20):PDRectangle.A4.getHeight();
+        float height=ticket?Math.max(260,(lineas.size()+1)*leading+qrSize+2*margin+15):PDRectangle.A4.getHeight();
         try(PDDocument doc=new PDDocument(); ByteArrayOutputStream output=new ByteArrayOutputStream()) {
             PDRectangle pageSize=ticket?new PDRectangle(width,height):PDRectangle.A4;
             float y=height-margin-font;
             PDPage page=new PDPage(pageSize); doc.addPage(page);
             PDPageContentStream content=new PDPageContentStream(doc,page);
-            for(String raw:lines) for(String line:wrap(raw,width-2*margin,font)) {
+            for(Linea linea:lineas) {
                 if(!ticket && y<margin+qrSize+leading) { content.close(); page=new PDPage(pageSize);doc.addPage(page);content=new PDPageContentStream(doc,page);y=height-margin-font; }
-                content.beginText();content.setFont(line.startsWith("FACTURA")||line.startsWith("BOLETA")||line.startsWith("Nro. ")||line.equals("DETALLE")?BOLD:REGULAR,font);
-                content.newLineAtOffset(margin,y);content.showText(line);content.endText();y-=leading;
+                for(Celda celda:linea.celdas()) {
+                    PDType1Font tipografia=celda.negrita()?BOLD:REGULAR;
+                    float x=celda.derecha()?celda.x()-ancho(celda.texto(),tipografia,font):celda.x();
+                    content.beginText();content.setFont(tipografia,font);
+                    content.newLineAtOffset(x,y);content.showText(celda.texto());content.endText();
+                }
+                y-=leading;
             }
             if(!ticket && y<margin+qrSize+leading) { content.close();page=new PDPage(pageSize);doc.addPage(page);content=new PDPageContentStream(doc,page);y=height-margin-font; }
             BufferedImage qrImage=qrImage(qr,qrSize);
@@ -121,6 +129,60 @@ public class VentaPdfService {
             content.close();
             doc.save(output); return output.toByteArray();
         } catch(Exception e) { throw new IllegalStateException("No se pudo generar el PDF del comprobante",e); }
+    }
+
+    /// En A4 el detalle es una tabla: cantidad, unidad, descripción y los dos
+    /// importes alineados a la derecha. Antes cada ítem salía como una frase
+    /// corrida ("3 METRO x S/ 92 = S/ 276.00"), imposible de leer en columna.
+    private void detalleA4(List<Linea> lineas,List<Detalle> items,float margin,float borde,float font) {
+        float colCantidad=margin, colUnidad=margin+44, colDescripcion=margin+82;
+        float colUnitario=borde-86, anchoDescripcion=colUnitario-colDescripcion-12;
+        lineas.add(new Linea(List.of(new Celda("CANT.",colCantidad,false,true),new Celda("UM",colUnidad,false,true),
+                new Celda("DESCRIPCIÓN",colDescripcion,false,true),new Celda("P. UNIT.",colUnitario,true,true),
+                new Celda("TOTAL",borde,true,true))));
+        for(Detalle item:items) {
+            List<String> partes=wrap(descripcion(item),anchoDescripcion,font);
+            for(int i=0;i<partes.size();i++) {
+                List<Celda> celdas=new ArrayList<>();
+                celdas.add(new Celda(partes.get(i),colDescripcion,false,false));
+                if(i==0) {
+                    celdas.add(new Celda(entero(item.cantidad()),colCantidad,false,false));
+                    celdas.add(new Celda(unidad(item.unidad()),colUnidad,false,false));
+                    celdas.add(new Celda(importe(item.precio()),colUnitario,true,false));
+                    celdas.add(new Celda(formato(item.importe()),borde,true,false));
+                }
+                lineas.add(new Linea(List.copyOf(celdas)));
+            }
+        }
+    }
+
+    /// En 58 mm no entran cuatro columnas, así que el ítem ocupa dos líneas:
+    /// la descripción arriba y "cantidad x precio" con el importe a la derecha.
+    private void detalleTicket(List<Linea> lineas,List<Detalle> items,float margin,float borde,float util,float font) {
+        texto(lineas,"DETALLE",margin,util,font,true);
+        for(Detalle item:items) {
+            texto(lineas,descripcion(item),margin,util,font,false);
+            String izquierda=entero(item.cantidad())+" "+unidad(item.unidad())+" x "+importe(item.precio());
+            lineas.add(new Linea(List.of(new Celda(izquierda.replace("  "," "),margin,false,false),
+                    new Celda(formato(item.importe()),borde,true,false))));
+        }
+    }
+
+    private void texto(List<Linea> lineas,String valor,float x,float ancho,float font,boolean negrita) {
+        if(valor==null||valor.isBlank()) return;
+        for(String parte:wrap(valor,ancho,font)) lineas.add(new Linea(List.of(new Celda(parte,x,false,negrita))));
+    }
+
+    private static float ancho(String texto,PDType1Font tipografia,float font) {
+        try { return tipografia.getStringWidth(texto)*font/1000; }
+        catch(Exception e) { throw new IllegalStateException(e); }
+    }
+
+    /// La medida del vidrio es lo que identifica la pieza para el cliente: sin
+    /// ella, tres cortes distintos del mismo vidrio salen con el mismo texto.
+    private static String descripcion(Detalle item) {
+        if(item.anchoCm()==null||item.altoCm()==null) return item.descripcion();
+        return item.descripcion()+" ("+entero(item.anchoCm())+" x "+entero(item.altoCm())+" cm)";
     }
 
     private String digestValorResumen(UUID id) {
@@ -162,15 +224,36 @@ public class VentaPdfService {
     }
     private static String codigoDocumento(String tipo) { return switch(tipo) { case "RUC"->"6";case "DNI"->"1";case "CE"->"4";default->"0";}; }
     private static String etiquetaDocumento(String tipo) { return switch(tipo) { case "RUC"->"RUC";case "DNI"->"DNI";case "CE"->"CE";default->"Documento";}; }
-    private static String unidad(String unidad) { return unidad==null||unidad.equals("UNIDAD")?"":unidad; }
+    private static String unidad(String unidad) {
+        if(unidad==null) return "UND";
+        return switch(unidad) { case "METRO"->"MTR"; case "SERVICIO"->"SERV"; default->"UND"; };
+    }
+    private static String entero(BigDecimal value) { return value==null?"":value.stripTrailingZeros().toPlainString(); }
+    /// El precio unitario puede llevar más de dos decimales, pero nunca menos:
+    /// "S/ 92" en una columna de importes se lee como un precio a medio escribir.
+    private static String importe(BigDecimal value) {
+        if(value==null) return "";
+        BigDecimal limpio=value.stripTrailingZeros();
+        return limpio.setScale(Math.max(2,limpio.scale()),java.math.RoundingMode.HALF_UP).toPlainString();
+    }
     private static String campo(String value) { return value==null?"":value; }
     private static String formato(BigDecimal value) { return value==null?"":value.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString(); }
-    private static String formatoUnitario(BigDecimal value) { return value==null?"":value.stripTrailingZeros().toPlainString(); }
     private static void add(List<String> lines,String value) { if(value!=null&&!value.isBlank()) lines.add(value); }
 
     public record DatosQr(String ruc,String tipoComprobante,String serie,String numero,BigDecimal igv,BigDecimal total,
                    LocalDate fecha,String tipoDocumentoAdquirente,String numeroDocumentoAdquirente,String valorResumen) { }
     public record Representacion(String tipo,String serie,Integer correlativo,LocalDate fecha,BigDecimal opGravada,
             BigDecimal igv,BigDecimal total,String observacion,String tipoDocumento,String numeroDocumento,String nombreCliente,String direccionCliente) { }
-    public record Detalle(String descripcion,String unidad,BigDecimal cantidad,BigDecimal precio,BigDecimal importe,BigDecimal valorVenta,BigDecimal igv) { }
+    public record Detalle(String descripcion,String unidad,BigDecimal cantidad,BigDecimal precio,BigDecimal importe,BigDecimal valorVenta,BigDecimal igv,
+            BigDecimal anchoCm,BigDecimal altoCm) {
+        public Detalle(String descripcion,String unidad,BigDecimal cantidad,BigDecimal precio,BigDecimal importe,BigDecimal valorVenta,BigDecimal igv) {
+            this(descripcion,unidad,cantidad,precio,importe,valorVenta,igv,null,null);
+        }
+    }
+
+    /// Una celda dibujada en una posición fija. `derecha` alinea el borde
+    /// derecho del texto en `x`, que es lo que hace que los importes queden en
+    /// columna y no corridos según el largo de la descripción.
+    private record Celda(String texto,float x,boolean derecha,boolean negrita) { }
+    private record Linea(List<Celda> celdas) { }
 }

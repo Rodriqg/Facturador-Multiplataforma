@@ -990,3 +990,65 @@ sacado del `<ds:DigestValue>` del XML firmado. **No se puede** reemplazarlo por 
 SUNAT sin salirse de la norma, y SUNAT tampoco genera ninguna representación impresa: ésa
 es obligación del emisor. Si alguna vez queremos un enlace a "el original", va como
 **segundo** QR y apuntando a una página nuestra, lo que requiere la VPS con dominio.
+
+### E15 — Claude — el detalle del comprobante en columnas, con la medida
+
+Rama `e15-detalle-pdf`. Solo `backend/`.
+
+Rodrigo emitió la boleta `B001-00000003` y cada ítem salía como una frase corrida:
+
+```
+Vidrio incoloro 6mm
+3 METRO x S/ 92 = S/ 276.00
+```
+
+Tres cosas mal en dos líneas: no hay columnas, falta la medida del corte, y el precio
+unitario sale como `92` en vez de `92.00`.
+
+### Qué se cambió
+
+`VentaPdfService` dibujaba una sola columna de texto plano. Ahora el renderer conoce
+**celdas con posición y alineación** (`record Celda(texto, x, derecha, negrita)`), que es lo
+que permite alinear importes por el borde derecho.
+
+- **A4**: tabla real — `CANT. | UM | DESCRIPCIÓN | P. UNIT. | TOTAL`, con los dos importes
+  alineados a la derecha y la descripción con salto de línea dentro de su columna.
+- **Ticket 80 y 58 mm**: no entran cinco columnas, así que el ítem ocupa dos líneas: la
+  descripción arriba, y abajo `3 MTR x 92.00` con el importe pegado al margen derecho.
+- La **medida** entra en la descripción: `Vidrio incoloro 6mm (13 x 50 cm)`. Sale de
+  `venta_item.ancho_cm` y `alto_cm`, que ya se guardaban y no se imprimían nunca. Sin ella,
+  tres cortes distintos del mismo vidrio salen con el mismo texto.
+- El precio unitario lleva **mínimo dos decimales**, conservando más si los tiene (SUNAT
+  admite más de dos en el unitario).
+- La unidad se muestra como `UND`, `MTR` o `SERV`; antes `UNIDAD` se imprimía vacía.
+- El ticket dejó de arrastrar ~1,7 cm de papel en blanco antes del QR.
+
+Así queda la misma boleta:
+
+```
+CANT.  UM   DESCRIPCIÓN                          P. UNIT.    TOTAL
+3      MTR  Vidrio incoloro 6mm (13 x 50 cm)        92.00   276.00
+2      MTR  Espejo 4mm (13 x 45 cm)                 64.00   128.00
+1      MTR  Vidrio templado 8mm (138 x 15 cm)      485.00   485.00
+```
+
+### El test, y cómo se comprobó
+
+`VentaPdfIntegracionTest` ahora emite un ítem de `3 x 41.00 = 123.00` —unitario e importe
+distintos a propósito, para que una sola cifra no pueda hacer pasar las dos columnas— y
+verifica en los tres formatos que el texto extraído traiga `Espejo (13 x 50 cm)` y `41.00`.
+
+Roto a propósito, devolviendo la descripción sin medida y el unitario sin decimales:
+
+```
+org.opentest4j.AssertionFailedError: A4 ==> expected: <true> but was: <false>
+```
+
+Suite completa del backend: `Tests run: 44, Failures: 0` · `BUILD SUCCESS`.
+
+### Lo que apareció de paso, y no es código
+
+En la cabecera del PDF sale `RUC` sin número, y faltan razón social y dirección. No es un
+bug: `SUNAT_RUC`, `SUNAT_RAZON_SOCIAL` y `SUNAT_DIRECCION` están vacíos en el `.env` local.
+**El primer campo del QR también sale vacío por lo mismo.** Hay que llenarlos cuando esté el
+RUC real de la vidriería, y antes de emitir nada de verdad.
