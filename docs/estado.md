@@ -42,8 +42,9 @@ La app: **39/39 tests**, `analyze` limpio, con los cuatro entregables de la ola 
 
 ## Lo siguiente
 
-1. **Volver a probar el flujo completo en el celular.** Sigue siendo lo primero: el **PDF
-   con QR y compartir por WhatsApp todavía no se vieron nunca en una pantalla**.
+1. ~~Volver a probar el flujo completo en el celular.~~ **Hecho el 18/12/2026**: Rodrigo creó
+   una factura, vio el PDF A4 con QR y lo compartió por WhatsApp. El flujo de la app cierra.
+   Lo que sigue abajo es el historial de cómo se llegó, que vale por las trampas.
 
    La prueba del 15/12 encontró tres causas encadenadas, ya arregladas en E13 (ola 11), y
    ninguna era la sincronización de E12:
@@ -198,3 +199,29 @@ calculaba como cantidad × precio sin redondear. Ahora cada línea lleva los imp
 backend. F001-6 está `ACEPTADA` en el beta con CDR firmado por SUNAT y sin observaciones:
 las seis facturas y las cinco boletas del beta están aceptadas. Detalle en
 `docs/entregables.md`, sección E22.
+
+## El certificado de firma (18/12/2026)
+
+La tienda ya tiene su **Certificado Digital Tributario**, el que SUNAT entrega **gratis** a
+las MYPE por convenio con RENIEC (R.S. 038-2020/SUNAT). Se pide desde la propia clave SOL:
+*Empresas → Comprobantes de Pago → Certificado Digital Tributario*.
+
+No se compra a un proveedor privado. Y es distinto de la clave SOL: la clave sirve para
+**mandar**, el certificado para **firmar**. Por eso nunca hizo falta mientras emitían por el
+portal (SEE-SOL), donde firma SUNAT; en SEE-Del Contribuyente, que es lo nuestro, firma el
+emisor. La condición SEXTO de sus términos autoriza justamente ese uso.
+
+**Vence el 18/12/2029** (3 años desde su emisión). El día que vence, la emisión se corta en
+seco. No hay aviso automático: si nadie lo renueva, la tienda deja de poder facturar.
+
+El archivo vive en `despliegue/certificados/certificado.p12`, fuera de git. Su clave la manda
+SUNAT al Buzón SOL y va en `SUNAT_CERTIFICADO_CLAVE` del `.env`, nunca en el repo.
+
+### Lo que falta para emitir de verdad
+1. **Borrar las ventas de prueba de la base.** Son once. Si se activa producción con ellas
+   adentro, el poller las emite como comprobantes fiscales reales. Eso no se deshace solo.
+2. La clave del certificado, del Buzón SOL.
+3. Un usuario SOL **con permiso de consulta**, que `getStatusCdr` necesita.
+4. Notas de crédito, para poder corregir un comprobante mal emitido.
+
+El `.env` ya tiene el bloque `#PROD` escrito y comentado, con estos pasos en orden.
