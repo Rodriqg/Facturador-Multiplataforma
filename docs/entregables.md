@@ -1260,3 +1260,77 @@ Los 14 avisos de `analyze` son nuevos y todos el mismo:
 *"'package:flutter/material.dart' is deprecated … Use package:material_ui/material_ui.dart"*.
 Son `info`, no rompen nada hoy, pero es una migración que Flutter va a terminar exigiendo.
 No entra acá: mezclarla con un arreglo de compilación sería meter dos cosas en un entregable.
+
+### E20 — Claude — la emisión real nunca había corrido
+
+Rama `e20-emision-real-nunca-habia-corrido`. `backend/` y `despliegue/Dockerfile`.
+
+Se encendió el adaptador `sunat` contra el beta por primera vez. Las once ventas de prueba
+decían "en cola" en la app y nadie sabía por qué. Salieron **tres bugs encadenados**, y
+ninguno se veía con el adaptador en `falsa`.
+
+### 1. Las rutas de Camel nunca se registraban en el artefacto desplegado
+
+El síntoma final era:
+
+```
+No consumers available on endpoint: direct://xsender-billService
+Routes startup (started:0)
+```
+
+OpenUBL XSender descubre sus rutas **escaneando un paquete del classpath**. Dentro del jar
+ejecutable de Spring Boot las clases viven en `BOOT-INF/classes` y `BOOT-INF/lib/*.jar`, y
+ese escaneo no encuentra nada. En los tests sí funciona, porque ahí el classpath es plano.
+
+**Por eso `SunatBetaIntegrationTest` pasaba mientras la emisión desplegada no había
+funcionado nunca.** El mismo patrón de siempre: el test corría sobre un montaje que
+producción no usa.
+
+La imagen ahora se despliega **explotada** (`java -Djarmode=tools -jar app.jar extract`), que
+deja el mismo classpath plano que ven los tests. Después del cambio: `Routes startup
+(started:4)`.
+
+Se probó primero registrar `SunatRouteBuilder` a mano. Funcionaba a medias —después pedía un
+bean de CXF que el mismo escaneo tampoco creaba— y nos ataba a las internas de OpenUBL. Se
+descartó por el arreglo de fondo.
+
+### 2. Una venta mala frenaba la cola entera
+
+`procesar()` llamaba a `prepararDocumentos()` **antes** del bucle de envío, sin protección.
+Una factura cuyos importes no cuadraban lanzaba, la excepción subía, y las otras cinco —ya
+firmadas y en cola— no se enviaban. Desde afuera parecía que SUNAT no contestaba.
+
+Ahora cada venta se prepara sola y preparar no puede tumbar a enviar. El test
+`unaFacturaQueNoCuadraNoFrenaALasDemas` lo fija contra una base real. Roto a propósito:
+
+```
+AssertionFailedError: una venta que no cuadra no puede tumbar el trabajo entero
+  ==> Unexpected exception thrown: IllegalArgumentException: Los totales XML generados no coinciden
+```
+
+### 3. El error real quedaba invisible
+
+`SunatDirectoAdapter` envuelve **cualquier** excepción como `EmisionTimeoutException`. Un
+SOAP fault, una credencial mala o un XML inválido entran todos al camino de "reintentar en
+dos minutos", para siempre, sin registrar la causa. Así se veían cinco documentos en
+`CONSULTANDO` sin un solo mensaje. Ahora la causa se registra.
+
+### El resultado
+
+```
+El Resumen diario RC-20261218-1, ha sido aceptado     codigo 0
+B001-1..5  ->  ACEPTADA
+```
+
+**Cinco boletas aceptadas por SUNAT**, de punta a punta: venta en la base, resumen diario
+armado, XML firmado con un certificado autofirmado, envío, ticket, consulta y CDR guardado.
+
+### Lo que queda abierto
+
+- **Las facturas individuales siguen fallando** con `SoapFault: Internal Error` de SUNAT. El
+  camino del resumen diario (boletas) funciona; el de documento individual nunca se había
+  probado, ni siquiera en el test optativo, que solo ejercita el resumen.
+- **Una factura no se puede emitir** porque el XML suma un centavo de más: el backend redondea
+  cada línea y después suma (`12.71 + 322.03 = 334.74`), mientras OpenUBL suma las líneas en
+  precisión completa y redondea al final (`334.745… -> 334.75`). Los datos guardados están
+  bien; lo que no cuadra es dónde se redondea. Necesita decisión, no parche.
