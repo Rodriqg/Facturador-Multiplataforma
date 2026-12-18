@@ -50,6 +50,64 @@ class GeneradorXmlSunatTest {
         assertTrue(xml.getDocumentElement().getTextContent().contains("123.00"));
     }
 
+    /// La factura del centavo (F001-6 en el beta), con los importes tal como están guardados.
+    /// El backend redondea cada línea y suma: 12.71 + 322.03 = 334.74. OpenUBL, si se le deja,
+    /// suma `cantidad × valor unitario` en precisión completa (12.7118… + 322.0338… = 334.7457…)
+    /// y redondea al final: 334.75. Decisión de Rodrigo (docs/estado.md): manda el total del
+    /// backend, porque el XML tiene que coincidir con el comprobante que el cliente ya tiene.
+    @Test void elXmlLlevaLosImportesYaRedondeadosPorLineaYLasLineasSumanElTotal() throws Exception {
+        var doc = generador.factura(new GeneradorXmlSunat.Factura("20123456789", "Vidriería Demo", "F001", 6,
+                LocalDate.of(2026, 12, 18), "RUC", "20111111111", "Cliente Demo", List.of(
+                new GeneradorXmlSunat.Item("Vidrio incoloro de 6mm", "UNIDAD", new BigDecimal("5.0000"),
+                        new BigDecimal("2.5423728814"), new BigDecimal("12.71"), new BigDecimal("2.29"), new BigDecimal("15.00")),
+                new GeneradorXmlSunat.Item("Vidrio incoloro de 3mm", "UNIDAD", new BigDecimal("10.0000"),
+                        new BigDecimal("32.2033898305"), new BigDecimal("322.03"), new BigDecimal("57.97"), new BigDecimal("380.00")))));
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance(); f.setNamespaceAware(true);
+        Document xml = f.newDocumentBuilder().parse(new ByteArrayInputStream(doc));
+        var xp = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        java.util.function.Function<String, BigDecimal> uno = ruta -> {
+            try { return new BigDecimal(xp.evaluate(ruta, xml).trim()); }
+            catch (Exception e) { throw new AssertionError("no se pudo leer " + ruta, e); }
+        };
+        java.util.function.Function<String, List<BigDecimal>> varios = ruta -> {
+            try {
+                var nodos = (org.w3c.dom.NodeList) xp.evaluate(ruta, xml, javax.xml.xpath.XPathConstants.NODESET);
+                var lista = new java.util.ArrayList<BigDecimal>();
+                for (int i = 0; i < nodos.getLength(); i++) lista.add(new BigDecimal(nodos.item(i).getTextContent().trim()));
+                return lista;
+            } catch (Exception e) { throw new AssertionError("no se pudo leer " + ruta, e); }
+        };
+        String raiz = "/*[local-name()='Invoice']";
+        String linea = raiz + "/*[local-name()='InvoiceLine']";
+        String totalesPago = raiz + "/*[local-name()='LegalMonetaryTotal']";
+        String impuestos = raiz + "/*[local-name()='TaxTotal']";
+
+        // Cada línea lleva exactamente lo que el backend guardó, no cantidad × precio.
+        assertEquals(List.of(new BigDecimal("12.71"), new BigDecimal("322.03")),
+                varios.apply(linea + "/*[local-name()='LineExtensionAmount']"));
+        assertEquals(List.of(new BigDecimal("12.71"), new BigDecimal("322.03")),
+                varios.apply(linea + "/*[local-name()='TaxTotal']/*[local-name()='TaxSubtotal']/*[local-name()='TaxableAmount']"));
+        assertEquals(List.of(new BigDecimal("2.29"), new BigDecimal("57.97")),
+                varios.apply(linea + "/*[local-name()='TaxTotal']/*[local-name()='TaxAmount']"));
+
+        // El encabezado es la suma de las líneas, y es lo que dice el comprobante impreso.
+        assertEquals(new BigDecimal("334.74"), uno.apply(totalesPago + "/*[local-name()='LineExtensionAmount']"));
+        assertEquals(new BigDecimal("334.74"), uno.apply(impuestos + "/*[local-name()='TaxSubtotal']/*[local-name()='TaxableAmount']"));
+        assertEquals(new BigDecimal("60.26"), uno.apply(impuestos + "/*[local-name()='TaxAmount']"));
+        assertEquals(new BigDecimal("60.26"), uno.apply(impuestos + "/*[local-name()='TaxSubtotal']/*[local-name()='TaxAmount']"));
+        assertEquals(new BigDecimal("395.00"), uno.apply(totalesPago + "/*[local-name()='TaxInclusiveAmount']"));
+        assertEquals(new BigDecimal("395.00"), uno.apply(totalesPago + "/*[local-name()='PayableAmount']"));
+
+        BigDecimal sumaLineas = varios.apply(linea + "/*[local-name()='LineExtensionAmount']").stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal sumaIgvLineas = varios.apply(linea + "/*[local-name()='TaxTotal']/*[local-name()='TaxAmount']").stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, sumaLineas.compareTo(uno.apply(totalesPago + "/*[local-name()='LineExtensionAmount']")),
+                "las líneas tienen que sumar exactamente el valor de venta declarado");
+        assertEquals(0, sumaIgvLineas.compareTo(uno.apply(impuestos + "/*[local-name()='TaxAmount']")),
+                "el IGV de las líneas tiene que sumar exactamente el IGV declarado");
+    }
+
     @Test void resumenContieneSoloBoletasProporcionadasYEstado() throws Exception {
         var boletas = List.of(boleta(1, LocalDate.of(2026,12,12)), boleta(2, LocalDate.of(2026,12,12)),
                 boleta(3, LocalDate.of(2026,12,12)), boleta(4, LocalDate.of(2026,12,11)));

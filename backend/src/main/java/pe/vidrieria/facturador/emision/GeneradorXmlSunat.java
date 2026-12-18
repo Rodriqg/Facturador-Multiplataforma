@@ -36,7 +36,15 @@ public class GeneradorXmlSunat {
                 .detalles(entrada.items().stream().map(i -> DocumentoVentaDetalle.builder()
                         .descripcion(i.descripcion()).unidadMedida(codigoUnidad(i.unidadSunat())).cantidad(i.cantidad())
                         .precio(i.valorUnitario()).precioConImpuestos(false).tasaIgv(new BigDecimal("0.18"))
-                        .igv(i.igv()).igvBaseImponible(i.valorVenta()).igvTipo("10").build()).toList())
+                        .igv(i.igv()).igvBaseImponible(i.valorVenta()).igvTipo("10")
+                        // Los importes de la línea van ya redondeados, tal como los guardó el
+                        // backend. Si `iscBaseImponible` queda vacío, OpenUBL lo calcula como
+                        // cantidad × precio sin redondear, y con eso arma el LineExtensionAmount
+                        // de la línea y la base gravada del encabezado: la factura salía con un
+                        // centavo de más (334.745… -> 334.75 en vez de 12.71 + 322.03 = 334.74).
+                        // Sin ISC (tasa 0), así que no se pinta ningún subtotal de ISC.
+                        .iscBaseImponible(i.valorVenta()).isc(BigDecimal.ZERO)
+                        .totalImpuestos(i.igv()).build()).toList())
                 .build();
         enricher.enrich(input);
         BigDecimal op = entrada.items().stream().map(Item::valorVenta).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -76,6 +84,14 @@ public class GeneradorXmlSunat {
             BigDecimal pagable=new BigDecimal(document.getElementsByTagNameNS("*","PayableAmount").item(0).getTextContent());
             if(base.compareTo(op)!=0 || impuesto.compareTo(igv)!=0 || pagable.compareTo(total)!=0)
                 throw new IllegalArgumentException("Los totales XML generados no coinciden con los importes fiscales (base="+base+", igv="+impuesto+", total="+pagable+")");
+            // Y las líneas tienen que sumar exactamente lo declarado en el encabezado.
+            BigDecimal sumaLineas=BigDecimal.ZERO;
+            var lineas=document.getElementsByTagNameNS("*","InvoiceLine");
+            for(int n=0;n<lineas.getLength();n++)
+                for(var hijo=lineas.item(n).getFirstChild();hijo!=null;hijo=hijo.getNextSibling())
+                    if("LineExtensionAmount".equals(hijo.getLocalName())) sumaLineas=sumaLineas.add(new BigDecimal(hijo.getTextContent().trim()));
+            if(sumaLineas.compareTo(op)!=0)
+                throw new IllegalArgumentException("Las líneas del XML no suman el valor de venta declarado (líneas="+sumaLineas+", declarado="+op+")");
         } catch (IllegalArgumentException e) { throw e; }
         catch (Exception e) { throw new IllegalStateException("No se pudieron validar los totales del XML generado",e); }
     }
