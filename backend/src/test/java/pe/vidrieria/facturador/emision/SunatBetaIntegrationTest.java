@@ -39,7 +39,7 @@ class SunatBetaIntegrationTest {
             byte[] xmlFirmado=new FirmadorXmlSunat(p12.toString(),"fixture-pass").firmar(generador.resumen(resumen));
             String fechaArchivo=fecha.toString().replace("-","");
             String nombreArchivo=ruc+"-RC-"+fechaArchivo+"-"+correlativoResumen+".xml";
-            var adapter=new SunatDirectoAdapter("https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService",ruc,"MODDATOS","MODDATOS");
+            var adapter=new SunatDirectoAdapter("https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService",ruc,"MODDATOS","MODDATOS","");
             var envio=adapter.enviarResumen(new EmisionPort.Resumen(java.util.UUID.randomUUID(),fecha,correlativoResumen,
                     nombreArchivo,xmlFirmado,List.of()));
             assertNotNull(envio,"SUNAT no devolvió respuesta al envío del resumen");
@@ -98,7 +98,7 @@ class SunatBetaIntegrationTest {
                     "RUC",cliente,"Cliente de prueba",List.of(new GeneradorXmlSunat.Item("Prueba de integración beta","UNIDAD",
                     BigDecimal.ONE,new BigDecimal("8.4745762712"),new BigDecimal("8.47"),new BigDecimal("1.53"),new BigDecimal("10.00")))));
             byte[] signed=new FirmadorXmlSunat(p12.toString(),"fixture-pass").firmar(unsigned);
-            var adapter=new SunatDirectoAdapter("https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService",ruc,"MODDATOS","MODDATOS");
+            var adapter=new SunatDirectoAdapter("https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService",ruc,"MODDATOS","MODDATOS","");
             var response=adapter.enviarFactura(new EmisionPort.Documento(java.util.UUID.randomUUID(),
                     ruc+"-01-F001-"+numero+".xml",signed));
             assertNotNull(response);

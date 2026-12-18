@@ -22,15 +22,19 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "facturador.emision-adapter", havingValue = "sunat")
 public class SunatDirectoAdapter implements EmisionPort {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SunatDirectoAdapter.class);
     private final String endpoint;
+    private final String consultaEndpoint;
     private final CompanyCredentials credentials;
     private final CompanyURLs urls;
     public SunatDirectoAdapter(@Value("${facturador.sunat-endpoint}") String endpoint,
                                @Value("${facturador.sunat-ruc}") String ruc,
                                @Value("${facturador.sunat-sol-usuario}") String usuario,
-                               @Value("${facturador.sunat-sol-clave}") String clave) {
+                               @Value("${facturador.sunat-sol-clave}") String clave,
+                               @Value("${facturador.sunat-consulta-endpoint:}") String consultaEndpoint) {
         if (ruc == null || ruc.isBlank()) throw new IllegalStateException("SUNAT_RUC es obligatorio para el adaptador directo");
         this.endpoint = endpoint;
+        this.consultaEndpoint = consultaEndpoint == null ? "" : consultaEndpoint.trim();
         this.credentials = CompanyCredentials.builder().username(ruc + usuario).password(clave).build();
         this.urls = CompanyURLs.builder().invoice(endpoint).build();
     }
@@ -50,13 +54,26 @@ public class SunatDirectoAdapter implements EmisionPort {
             return respuesta(response, ticket);
         } catch (Exception e) { throw new EmisionTimeoutException("No se pudo consultar el ticket SUNAT", e); }
     }
+    /// `getStatusCdr` NO vive en el mismo servicio que `sendBill`: está en otro
+    /// contexto (`ol-it-wsconscpegem`), y en el **beta no existe**. Antes la URL
+    /// se derivaba con `endpoint.replace("billService","billConsultService")`,
+    /// que contra el beta apunta a `ol-ti-itcpfegem-beta/billConsultService`:
+    /// SUNAT responde 200 con cuerpo vacío al `?wsdl` y `SoapFault: Internal
+    /// Error` a cada llamada. Por eso hay que configurarla aparte, y si no está
+    /// configurada se devuelve `null` —"no pude consultar"— en vez de golpear un
+    /// servicio que no existe.
     @Override public Respuesta consultarCdrDocumento(Documento documento) {
+        if (consultaEndpoint.isBlank()) {
+            log.warn("facturador.sunat-consulta-endpoint (SUNAT_CONSULTA_ENDPOINT) sin configurar: no se consulta el CDR de {}",
+                    documento.nombreArchivo());
+            return null;
+        }
         try {
             var xml = XmlContentProvider.getSunatDocument(new java.io.ByteArrayInputStream(documento.xmlFirmado()));
             String[] serieNumero = xml.getDocumentID().split("-");
             if (serieNumero.length != 2) throw new IllegalArgumentException("El XML no tiene serie y correlativo válidos");
             String tipo = serieNumero[0].startsWith("F") ? "01" : "03";
-            var destino = BillConsultServiceDestination.builder().url(endpoint.replace("billService", "billConsultService"))
+            var destino = BillConsultServiceDestination.builder().url(consultaEndpoint)
                     .operation(BillConsultServiceDestination.Operation.GET_STATUS_CDR).build();
             var datos = CamelUtils.getBillConsultService(xml.getRuc(), tipo, serieNumero[0],
                     Integer.parseInt(serieNumero[1]), destino, credentials);

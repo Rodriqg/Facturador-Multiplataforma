@@ -1334,3 +1334,168 @@ armado, XML firmado con un certificado autofirmado, envío, ticket, consulta y C
   cada línea y después suma (`12.71 + 322.03 = 334.74`), mientras OpenUBL suma las líneas en
   precisión completa y redondea al final (`334.745… -> 334.75`). Los datos guardados están
   bien; lo que no cuadra es dónde se redondea. Necesita decisión, no parche.
+
+### E21 — Claude — la factura individual sí entra al beta: el `Internal Error` no era del envío
+
+Rama `e21-factura-individual-beta`. Solo `backend/`.
+
+E20 dejó anotado que *"las facturas individuales siguen fallando con `SoapFault: Internal
+Error`"*. **El envío nunca fue el problema.** El fault venía de la consulta del CDR, y la
+consulta se había vuelto una trampa de la que el documento no salía nunca.
+
+### Lo primero: el envío funciona, y funcionaba desde E20
+
+Corriendo el test optativo que ya existía y nadie había corrido —`SunatBetaIntegrationTest
+#envioRealAlBetaDevuelveCdr`— con el cuerpo SOAP a la vista
+(`-Dorg.apache.cxf.logging.enabled=pretty`), SUNAT contestó a la primera:
+
+```
+RESP_IN  ResponseCode: 200   <br:sendBillResponse>...<applicationResponse>
+SUNAT BETA respuesta=0 mensaje=La Factura numero F001-1, ha sido aceptada cdr_bytes=1304
+```
+
+El ZIP que viajó se llama `20000000001-01-F001-1.zip` y adentro va
+`20000000001-01-F001-1.xml`, el mismo nombre que el `cbc:ID` del XML.
+
+### De dónde salía el `Internal Error`
+
+Del **otro** servicio. Leyendo la traza completa en vez del renglón del fault:
+
+```
+Message History
+    xsender-billConsultService/xse from[direct://xsender-billConsultService]
+...
+Caused by: org.apache.cxf.binding.soap.SoapFault: Internal Error
+    at ...
+Caused by: ... SunatDirectoAdapter.consultarCdrDocumento(SunatDirectoAdapter.java:72)
+```
+
+`getStatusCdr` **no vive en el mismo servicio que `sendBill`**: está en otro contexto
+(`ol-it-wsconscpegem`). La URL se derivaba con
+`endpoint.replace("billService","billConsultService")`, que contra el beta apunta a
+`ol-ti-itcpfegem-beta/billConsultService`. Comprobado con `curl`:
+
+| URL | respuesta |
+|---|---|
+| `e-beta…/ol-ti-itcpfegem-beta/billConsultService?wsdl` | **200 con 0 bytes** — no hay servicio ahí |
+| `e-beta…/ol-it-wsconscpegem-beta/billConsultService?wsdl` | 404 |
+| `e-factura…/ol-it-wsconscpegem/billConsultService?wsdl` | 200, WSDL real (1900 bytes) |
+
+O sea: **en el beta de SUNAT no existe la consulta de CDR**, y la URL que usábamos tampoco
+existe en ningún lado.
+
+**Por qué el resumen diario nunca lo vio.** La ruta `xsender-billService` de OpenUBL tiene
+`onException(SoapFault.class).continued(true)`, así que un fault del envío se convierte en
+respuesta con código SUNAT. La ruta `xsender-billConsultService` **no tiene ese manejador**:
+ahí el fault sale como excepción. Y el resumen nunca llama a `getStatusCdr` —usa `getStatus`
+con el ticket, que sí está en `billService`—, así que recorría solo el camino protegido.
+
+### El bug de verdad: la consulta era una puerta sin salida
+
+En `EmisionFacturasWorker.procesar`, un documento en `CONSULTANDO` se consultaba **antes** de
+reenviarse:
+
+```java
+respuesta = emision.consultarCdrDocumento(documento);   // revienta
+if (respuesta == null) respuesta = emision.enviarFactura(documento);   // nunca llega
+```
+
+La excepción subía, el `catch` volvía a consultar —fallaba otra vez— y dejaba el documento
+en `CONSULTANDO` con `siguiente_intento` a dos minutos. **El reenvío no corría nunca.** Lo
+mismo en `EmisionDocumentoService.enviar`. Cinco facturas llevaban 14 intentos así, sin CDR
+y sin un solo código de respuesta, con el plazo legal de 3 días corriendo.
+
+Medido antes de tocar nada, poniendo **una sola** de las cinco en `POR_ENVIAR` a mano —el
+estado que sí reenvía—:
+
+```
+20000000001-01-F001-1.xml | ACEPTADA | 0 | La Factura numero F001-1, ha sido aceptada | cdr: t
+```
+
+El envío andaba. Lo que no andaba era volver a intentarlo.
+
+### Qué se cambió
+
+- **`SunatDirectoAdapter`**: la URL de consulta es su propia configuración,
+  `facturador.sunat-consulta-endpoint` (`SUNAT_CONSULTA_ENDPOINT`), no un
+  `replace` sobre la del envío. Vacía —el caso del beta— devuelve `null` ("no pude
+  consultar") y avisa por log, en vez de golpear un servicio que no existe.
+- **`EmisionFacturasWorker` y `EmisionDocumentoService`**: una consulta que revienta
+  significa *"no sé si SUNAT lo tiene"*, no *"no sigas intentando"*. Se registra y se reenvía
+  el mismo archivo firmado. No puede nacer un comprobante duplicado: son los mismos bytes, el
+  mismo `cbc:ID` y el mismo nombre de ZIP.
+
+### Los tests, y cómo se comprobaron
+
+Tres, cada uno roto a propósito en **la línea de producción** y corrido roto:
+
+| Roto a propósito | Resultado |
+| --- | --- |
+| `EmisionDocumentoService`, volviendo a `emision.consultarCdrDocumento(documento)` | `EmisionTimeoutException: No se pudo consultar getStatusCdr antes del reintento` (el reenvío nunca corre) |
+| `EmisionFacturasWorker`, lo mismo en la rama `CONSULTANDO` | `AssertionFailedError: una consulta de CDR que revienta no puede dejar el documento sin reenviar: [{F001-1, CONSULTANDO, tiene_cdr=false}, {F001-2, CONSULTANDO, tiene_cdr=false}] ==> expected: <0> but was: <2>` |
+| `SunatDirectoAdapter`, sacando la guarda y volviendo al `replace` | `EmisionTimeoutException: No se pudo consultar getStatusCdr antes del reintento` |
+
+El segundo reproduce exactamente lo que pasó: el documento vuelve a `CONSULTANDO` sin CDR.
+
+Suite completa: `tests=51 failures=0 errors=0 skipped=2` (los dos optativos del beta).
+
+### El resultado, en el backend desplegado
+
+Imagen reconstruida y las cinco facturas que llevaban desde la mañana trabadas, sin tocar la
+base a mano:
+
+```
+ 20000000001-01-F001-1.xml | ACEPTADA | 0 | La Factura numero F001-1, ha sido aceptada | cdr: t | venta: ACEPTADA
+ 20000000001-01-F001-2.xml | ACEPTADA | 0 | La Factura numero F001-2, ha sido aceptada | cdr: t | venta: ACEPTADA
+ 20000000001-01-F001-3.xml | ACEPTADA | 0 | La Factura numero F001-3, ha sido aceptada | cdr: t | venta: ACEPTADA
+ 20000000001-01-F001-4.xml | ACEPTADA | 0 | La Factura numero F001-4, ha sido aceptada | cdr: t | venta: ACEPTADA
+ 20000000001-01-F001-5.xml | ACEPTADA | 0 | La Factura numero F001-5, ha sido aceptada | cdr: t | venta: ACEPTADA
+```
+
+Y el CDR guardado es el de SUNAT, firmado por SUNAT (RUC `20131312955`), no una respuesta de
+transporte:
+
+```
+<cbc:ResponseCode>0</cbc:ResponseCode>
+<cbc:Description>La Factura numero F001-4, ha sido aceptada</cbc:Description>
+<cbc:ID>F001-4</cbc:ID>
+```
+
+### Lo que se descartó, con evidencia
+
+- **El correlativo sin ceros a la izquierda no es el problema.** SUNAT aceptó
+  `20000000001-01-F001-1.zip` tal cual. El `cbc:ID` del XML (`F001-1`) y el nombre del ZIP
+  coinciden, que es lo que la norma exige. Los ocho dígitos del PDF (`F001-00000001`) son
+  solo el encabezado impreso —igual que los imprime la propia SUNAT—; el QR usa
+  `String.valueOf(correlativo)`, el mismo valor que el XML. No hay inconsistencia.
+- **Lo que decía el agente anterior —`codigo=0` reenviando un documento— no estaba
+  respaldado.** Antes de tocar nada, `emision_documento` tenía las cinco filas en
+  `CONSULTANDO` con `cdr is null`, `respuesta_codigo` null y 13-14 intentos. Era falso.
+- **Reenviar el mismo archivo firmado no duplica el comprobante.** Probado contra el beta:
+  con `F001-1` ya aceptada, borrando el CDR guardado y volviendo a mandarlo, SUNAT devolvió
+  otra vez `0 / La Factura numero F001-1, ha sido aceptada`. **Ojo: esto se midió en el beta;
+  en producción no está comprobado.**
+
+### Lo que queda abierto
+
+- **`SUNAT_CONSULTA_ENDPOINT` hay que cargarlo en producción**, con
+  `https://e-factura.sunat.gob.pe/ol-it-wsconscpegem/billConsultService`. Mientras esté
+  vacío, un envío sin respuesta se reintenta sin poder preguntar antes si SUNAT ya lo tiene.
+  En el beta no hay alternativa —ese servicio no existe ahí—, pero en producción sí, y es la
+  red de contención contra el error 1033. Va en `despliegue/.env`, que esta rama no toca.
+- **El `getStatusCdr` de producción además pide usuario SOL con permiso de consulta.** No se
+  pudo probar: no hay credenciales de producción todavía.
+- **Un fault SOAP con `faultcode` no numérico sigue entrando como "timeout".** El
+  `SoapSunatErrorResponseProcessor` de OpenUBL lanza
+  `IllegalStateException("Could not extract sunat error code")` si no puede sacar un número
+  del `faultcode` ni del mensaje —exactamente el caso de `Server / Internal Error`—, y eso
+  vuelve a caer en el camino de reintentar. Hoy no estorba porque el envío anda; si algún día
+  SUNAT contesta así en el envío, el síntoma va a ser el mismo que acabamos de desenredar.
+- **La factura del centavo sigue sin emitirse**, y no se tocó: es la decisión que espera a
+  Rodrigo. En el log del backend desplegado se la ve a cada vuelta del poller:
+  `No se pudo preparar la factura ... Los totales XML generados no coinciden con los importes
+  fiscales (base=334.75, igv=60.26, total=395.01)`. Con el arreglo de E20 ya no frena a las
+  demás.
+- **Para leer el cuerpo SOAP, `-Dorg.apache.cxf.logging.enabled=pretty`.** Fue lo que destrabó
+  todo esto en una corrida. **No dejarlo prendido en producción**: el log imprime el
+  `wsse:Password` del usuario SOL en claro.

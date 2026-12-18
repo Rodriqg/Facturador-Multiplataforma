@@ -69,6 +69,39 @@ class EmisionFacturasWorkerTest {
         assertTrue(archivo.contains("F001-2"),"quedó preparada la que no era: "+archivo);
     }
 
+    /// Lo que de verdad dejó cinco facturas sin informar: el documento está en
+    /// CONSULTANDO, `getStatusCdr` revienta —en el beta de SUNAT ese servicio no
+    /// existe— y el reenvío nunca llega a correr, así que el documento vuelve a
+    /// CONSULTANDO y da la vuelta otra vez, para siempre.
+    @Test void siNoSePuedeConsultarElCdrElDocumentoEnConsultandoSeReenvia() {
+        documentoEnConsultando(mala,1); documentoEnConsultando(buena,2);
+        var emision=mock(EmisionPort.class);
+        when(emision.consultarCdrDocumento(any()))
+                .thenThrow(new EmisionTimeoutException("No se pudo consultar getStatusCdr antes del reintento",
+                        new RuntimeException("org.apache.cxf.binding.soap.SoapFault: Internal Error")));
+        when(emision.enviarFactura(any())).thenAnswer(llamada -> {
+            EmisionPort.Documento d=llamada.getArgument(0);
+            return new EmisionPort.Respuesta("0","La Factura numero F001-1, ha sido aceptada",null,
+                    ("CDR de "+d.nombreArchivo()).getBytes(java.nio.charset.StandardCharsets.UTF_8),true);
+        });
+        var worker=new EmisionFacturasWorker(jdbc,mock(GeneradorXmlSunat.class),mock(FirmadorXmlSunat.class),
+                emision,mock(EmisionDocumentoService.class),"20000000001","EMPRESA DE PRUEBA");
+
+        worker.procesar();
+
+        Integer sinCdr=jdbc.queryForObject("select count(*) from emision_documento where estado<>'ACEPTADA' or cdr is null",Integer.class);
+        assertEquals(0,sinCdr,"una consulta de CDR que revienta no puede dejar el documento sin reenviar: "
+                +jdbc.queryForList("select nombre_archivo,estado,cdr is not null as tiene_cdr from emision_documento"));
+        verify(emision,times(2)).enviarFactura(any());
+    }
+
+    private void documentoEnConsultando(UUID ventaId,int correlativo) {
+        jdbc.update("insert into emision_documento(venta_id,nombre_archivo,xml_firmado,estado,siguiente_intento) "
+                        +"values(?,?,?,'CONSULTANDO',null)",
+                ventaId,"20000000001-01-F001-"+correlativo+".xml",
+                "<Invoice/>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     private void insertar(UUID id,UUID cliente,int correlativo) {
         jdbc.update("insert into venta(id,tipo,estado,serie,correlativo,cliente_id,fecha_emision,forma_pago,usar_direccion,op_gravada,igv,total,contenido_hash,creado_en,actualizado_en) "
                         +"values(?,'FACTURA','NUMERADA','F001',?,?,current_date,'CONTADO','CLIENTE',?,?,?,?,now(),now())",

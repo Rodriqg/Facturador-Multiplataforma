@@ -77,7 +77,7 @@ public class EmisionFacturasWorker {
         try {
             EmisionPort.Respuesta respuesta;
             if (d.estado().equals("CONSULTANDO")) {
-                respuesta=emision.consultarCdrDocumento(documento);
+                respuesta=consultarCdrSinTumbarElReenvio(documento);
                 if (respuesta==null) respuesta=emision.enviarFactura(documento);
             } else respuesta=envioDocumento.enviar(documento);
             String estado=estado(respuesta);
@@ -97,6 +97,22 @@ public class EmisionFacturasWorker {
         } catch (RuntimeException fallo) {
             jdbc.update("update emision_documento set estado='POR_ENVIAR',intentos=intentos+1,siguiente_intento=now()+interval '5 minutes',respuesta_mensaje=?,actualizado_en=now() where venta_id=?",
                     fallo.getMessage(),d.ventaId());
+        }
+    }
+
+    /// Un documento en CONSULTANDO se consultaba antes de reenviarlo, y si la
+    /// consulta reventaba la excepción subía: el reenvío de la línea siguiente
+    /// nunca corría y el documento volvía a CONSULTANDO. Con el CDR fuera de
+    /// servicio —en el beta de SUNAT no existe— eso es un bucle infinito del que
+    /// no se sale: cinco facturas quedaron así, sin CDR y sin informar, mientras
+    /// corría el plazo de 3 días. Una consulta que falla es "no sé", no "no
+    /// sigas": se reenvía el mismo archivo firmado, que es el mismo comprobante.
+    private EmisionPort.Respuesta consultarCdrSinTumbarElReenvio(EmisionPort.Documento documento) {
+        try { return emision.consultarCdrDocumento(documento); }
+        catch (RuntimeException noSePudoConsultar) {
+            log.warn("No se pudo consultar el CDR de {}; se reenvía el mismo archivo firmado. Causa: {}",
+                    documento.nombreArchivo(),noSePudoConsultar.toString());
+            return null;
         }
     }
 
