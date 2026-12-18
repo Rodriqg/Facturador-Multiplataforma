@@ -22,3 +22,7 @@ __pycache__/
 
 # datos reales (comprobantes con datos de clientes): nunca al repo
 data/
+
+# Certificados de firma: el CDT real de SUNAT es una credencial de firma del RUC.
+# Se ignora la carpeta entera, no solo *.p12, porque puede llegar en .cer/.pem/.key.
+despliegue/certificados/
