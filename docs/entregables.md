@@ -1499,3 +1499,90 @@ transporte:
 - **Para leer el cuerpo SOAP, `-Dorg.apache.cxf.logging.enabled=pretty`.** Fue lo que destrabó
   todo esto en una corrida. **No dejarlo prendido en producción**: el log imprime el
   `wsse:Password` del usuario SOL en claro.
+
+### E22 — Claude (noche, con autoridad delegada) — el centavo: manda 334.74
+
+Rama `e22-redondeo-por-linea`, PR #26. Solo `backend/` y estos docs. Auditado por **Codex**.
+
+Ejecuta la decisión de Rodrigo de `docs/estado.md`: el XML lleva el total del backend.
+
+### Dónde estaba el centavo
+
+No en el redondeo del backend, que no se tocó. En OpenUBL xbuilder 5.1.1, `GeneradorXmlSunat`
+le pasaba `igvBaseImponible` ya redondeado pero dejaba `iscBaseImponible` vacío.
+`IscBaseImponibleRule` lo rellena con **`cantidad × precio` sin redondear**, y ese campo es
+justo el que:
+
+- pinta el `LineExtensionAmount` de cada línea (`document-line.xml`: `{#if item.iscBaseImponible}`), y
+- suman `DetalleUtils.getImporteSinImpuestos` y `calImpuestoByTipo` para el encabezado.
+
+`5 × 2.5423728814 + 10 × 32.2033898305 = 334.7457…` → `334.75`. El comprobante dice
+`12.71 + 322.03 = 334.74`.
+
+### El arreglo
+
+Cada línea lleva `iscBaseImponible = valor_venta`, `isc = 0` y `totalImpuestos = igv`, los
+tres ya redondeados como los guardó el backend. OpenUBL ya no recalcula nada, y el encabezado
+sigue siendo **la suma de las líneas**, así que no pueden divergir. `validarTotalesXml` ahora
+también exige que los `LineExtensionAmount` de las líneas sumen el valor de venta declarado.
+
+### Tests
+
+`Tests run: 52, Failures: 0, Errors: 0, Skipped: 2` (los optativos del beta), Docker encendido.
+
+Nuevo: `GeneradorXmlSunatTest#elXmlLlevaLosImportesYaRedondeadosPorLineaYLasLineasSumanElTotal`,
+con los importes exactos de F001-6. Corrido **antes** del arreglo y otra vez **quitando solo**
+`.iscBaseImponible(i.valorVenta())`; las dos veces:
+
+```
+GeneradorXmlSunatTest.elXmlLlevaLosImportesYaRedondeadosPorLineaYLasLineasSumanElTotal <<< ERROR!
+java.lang.IllegalArgumentException: Los totales XML generados no coinciden con los importes fiscales (base=334.75, igv=60.26, total=395.01)
+```
+
+Es el mismo mensaje que el backend desplegado registraba a cada vuelta del poller.
+
+### Contra el beta de verdad
+
+Imagen construida desde la rama y levantada en el despliegue local. Sin tocar la base, el
+poller tomó la factura que no se podía preparar:
+
+```
+F001-6 | ACEPTADA | 0 | La Factura numero F001-6, ha sido aceptada | cdr:true | venta:ACEPTADA
+```
+
+CDR `R-20000000001-01-F001-6.xml`: `ResponseCode 0`, firmado por SUNAT (`SignSUNAT`, RUC
+20131312955), **sin `cbc:Note`**: sin observaciones. XML enviado: encabezado
+`334.74 / 60.26 / 395.00`, líneas `12.71 + 322.03` y `2.29 + 57.97`.
+
+**Las seis facturas del beta están en `ACEPTADA` con CDR.**
+
+### La auditoría de Codex
+
+Pedido en `backend/target/pedido-auditoria-e22.md` (ignorado por git). Codex rastreó las
+reglas y plantillas de xbuilder, corrió la suite él mismo (`52 / 0 / 0 / 2`) y rompió el
+arreglo (mismo `base=334.75`). Resultado textual: **"NO ENCONTRÉ NADA QUE BLOQUEE"**.
+
+Lo que **no** hizo, aunque se le pidió: probar casos propios con más de dos líneas o
+cantidades fraccionarias. Lo dice él mismo; argumenta que la suma itera todas las líneas sin
+depender de la cantidad. Es razonable —la base de cada línea ahora es `valor_venta` tal cual,
+sin cuenta de por medio—, pero queda anotado como no medido.
+
+### Decisiones que tomé por mi cuenta
+
+- Forzar desde la **línea** (`iscBaseImponible`) y no fijando los totales del encabezado. Así
+  el encabezado no puede contradecir a las líneas.
+- La guarda de "las líneas suman lo declarado" en `validarTotalesXml` **no tiene un test que
+  la rompa por separado**: con el arreglo puesto no hay entrada pública que la dispare. Es
+  defensiva.
+- `PriceAmount` sigue saliendo con 2 decimales (`2.54`, `32.20`) y `2.54 × 5 ≠ 12.71`. SUNAT
+  lo aceptó sin observación en el beta. No se tocó.
+- Para desplegar construí la imagen desde el worktree con el tag `despliegue-backend` y la
+  levanté desde el checkout principal (`up -d --no-build backend`), porque el certificado se
+  monta con ruta relativa (`./certificados`) que solo existe allá. La imagen anterior quedó
+  como **`despliegue-backend:pre-e22`** por si hay que volver.
+
+### Lo que quedó fuera (no era mío decidirlo, sigue igual que en E21)
+
+- `SUNAT_CONSULTA_ENDPOINT` para producción y el usuario SOL con permiso de consulta.
+- El reenvío de un documento que no se puede consultar: medido que no duplica en el beta, no
+  en producción. No se tocó.

@@ -826,3 +826,12 @@ Claude directo gana cuando el trabajo es **sobre todo diagnóstico sobre el ento
 celular, contenedores, logs, artefactos compilados — y el cambio resultante es chico. Un
 agente gana cuando el alcance ya está acotado y lo que falta es volumen de código, como E12.
 E13 era del primer tipo; E12, del segundo.
+
+## E22 — Claude escribe, Codex audita en frío
+
+Claude escribió el arreglo del centavo; Codex lo auditó por pedido escrito, sin contexto de la
+sesión. Codex **corrió** la suite y **rompió** el arreglo en vez de leerlo, rastreó el campo
+culpable hasta la regla y la plantilla de xbuilder, y cerró con la afirmación explícita
+"NO ENCONTRÉ NADA QUE BLOQUEE". Lo que se le pidió y no hizo: inventar casos propios (más
+líneas, cantidades fraccionarias); lo declaró él mismo en vez de callarlo, que es lo que
+importa. Costo: un pedido, una vuelta, sin ida y vuelta de aclaraciones.
