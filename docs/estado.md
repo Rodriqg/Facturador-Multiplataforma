@@ -192,3 +192,9 @@ se adapta es la librería, no el comprobante.
 
 Quien implemente esto: el redondeo por línea es el correcto y no se toca. Lo que hay que
 cambiar es cómo se arma el XML para que lleve los importes ya redondeados del backend.
+
+**Hecho en E22 (PR #26, 2026-12-18).** El centavo salía de `iscBaseImponible`, que OpenUBL
+calculaba como cantidad × precio sin redondear. Ahora cada línea lleva los importes del
+backend. F001-6 está `ACEPTADA` en el beta con CDR firmado por SUNAT y sin observaciones:
+las seis facturas y las cinco boletas del beta están aceptadas. Detalle en
+`docs/entregables.md`, sección E22.
