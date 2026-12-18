@@ -174,3 +174,21 @@ orca worktree rm --worktree "name:<wt>"
 
 Nunca por temporizador: la verificación incluye romper el arreglo del agente dentro de su
 worktree para ver si sus tests son reales, y eso necesita el worktree vivo.
+
+## Decisión tomada: el redondeo de importes (2026-12-18)
+
+**Manda el total del backend, no el de OpenUBL.**
+
+El backend redondea cada línea y después suma (`12.71 + 322.03 = 334.74`). OpenUBL suma las
+líneas en precisión completa y redondea al final (`334.745… → 334.75`). Un centavo de
+diferencia, y la validación frena la emisión antes de mandarle a SUNAT un XML que no cuadra
+con el comprobante.
+
+Rodrigo decidió **334.74**: se fuerza a OpenUBL a respetar el total del backend.
+
+El motivo es que el comprobante impreso ya está en la mano del cliente. El XML tiene que
+coincidir con ese papel, y las líneas tienen que sumar exactamente el total declarado. Lo que
+se adapta es la librería, no el comprobante.
+
+Quien implemente esto: el redondeo por línea es el correcto y no se toca. Lo que hay que
+cambiar es cómo se arma el XML para que lleve los importes ya redondeados del backend.
