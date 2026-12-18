@@ -1204,3 +1204,59 @@ manda el anexo: *"Representación impresa de la boleta de venta electrónica"*. 
 otra sería declarar algo falso.
 
 Suite completa: `Tests run: 46, Failures: 0` · `BUILD SUCCESS`.
+
+### E19 — Claude — Gradle y AGP para Flutter 3.50.3
+
+Rama `e19-gradle-para-flutter-3-50`. Solo `app/`.
+
+El APK dejó de compilar sin que nadie tocara el proyecto. **Flutter se actualizó solo** a
+3.50.3 (revisión del 2026-12-10) y subió sus mínimos.
+
+### Tres paredes seguidas
+
+El error cambiaba en cada intento, cada uno tapando al siguiente:
+
+1. `Building with plugins requires symlink support` — el **Modo de desarrollador de Windows**
+   estaba apagado (`AllowDevelopmentWithoutDevLicense = 0`). Flutter arma los plugins con
+   enlaces simbólicos, y crearlos en Windows pide un privilegio que por defecto solo tiene
+   el administrador. Por eso falla únicamente en proyectos con plugins. No es del repo: es
+   de la máquina.
+2. `Your project's Gradle version (9.1.0) is lower than Flutter's minimum of 9.3.1`.
+3. `Your project's Android Gradle Plugin version (9.0.1) is lower than Flutter's minimum of
+   9.1.1`.
+
+### Qué se cambió
+
+- Gradle wrapper **9.1.0 → 9.5.0**. El mínimo duro era 9.3.1, pero el propio build avisa que
+  *"Flutter support for your project's Gradle version (9.3.1) will soon be dropped"*: hacerlo
+  en dos pasos era volver a pasar por acá en un mes.
+- AGP **9.0.1 → 9.1.1**, el mínimo que pide.
+- `pubspec.lock`: 7 dependencias subieron (`stack_trace`, `test_api`, `vector_math` y otras).
+  **No es opcional** — es el SDK nuevo resolviendo distinto. En el primer intento las revertí
+  creyendo que era ruido del build; volvieron solas. Van adoptadas a propósito.
+- `analysis_options.yaml`: migración que hace el propio Flutter para excluir `build/` y las
+  carpetas de plataforma.
+
+### Verificación
+
+```
+flutter test     -> +48: All tests passed!     (los mismos 48 de antes)
+flutter analyze  -> 14 issues, todos info
+flutter build apk --release --dart-define=API_URL=http://<IP>:8080/api/v1  -> 56.5 MB
+```
+
+Y lo que de verdad importa del APK, comprobado dentro del binario:
+
+```
+grep -a -c '192.168.0.203'            libapp.so -> 1
+grep -a -c 'facturador-vidrieria.example' libapp.so -> 0
+```
+
+El define entró y la URL de ejemplo no quedó. Instalado en el celular: `Success`.
+
+### Lo que deja abierto
+
+Los 14 avisos de `analyze` son nuevos y todos el mismo:
+*"'package:flutter/material.dart' is deprecated … Use package:material_ui/material_ui.dart"*.
+Son `info`, no rompen nada hoy, pero es una migración que Flutter va a terminar exigiendo.
+No entra acá: mezclarla con un arreglo de compilación sería meter dos cosas en un entregable.
