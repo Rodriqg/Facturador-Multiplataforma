@@ -25,6 +25,10 @@ facturador:
   cuenta-detraccion: ${CUENTA_DETRACCION:}
   emision-adapter: ${SUNAT_EMISION_ADAPTER:falsa}
   sunat-endpoint: ${SUNAT_ENDPOINT:https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService}
+  # getStatusCdr vive en otro servicio (ol-it-wsconscpegem) y en el beta no existe.
+  # Vacío = no se consulta el CDR. En produccion:
+  # https://e-factura.sunat.gob.pe/ol-it-wsconscpegem/billConsultService
+  sunat-consulta-endpoint: ${SUNAT_CONSULTA_ENDPOINT:}
   sunat-ruc: ${SUNAT_RUC:}
   sunat-razon-social: ${SUNAT_RAZON_SOCIAL:}
   sunat-nombre-comercial: ${SUNAT_NOMBRE_COMERCIAL:}
