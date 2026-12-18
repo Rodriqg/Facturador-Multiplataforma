@@ -14,6 +14,7 @@ import java.util.UUID;
 @Component
 @ConditionalOnProperty(name = "facturador.emision-adapter", havingValue = "sunat")
 public class EmisionFacturasWorker {
+    private static final org.slf4j.Logger log=org.slf4j.LoggerFactory.getLogger(EmisionFacturasWorker.class);
     private final JdbcTemplate jdbc;
     private final GeneradorXmlSunat generador;
     private final FirmadorXmlSunat firmador;
@@ -28,7 +29,13 @@ public class EmisionFacturasWorker {
 
     @Scheduled(fixedDelayString="${SUNAT_EMISION_POLLER_MS:30000}")
     public void procesar() {
-        prepararDocumentos();
+        // Preparar y enviar son dos trabajos distintos. Si preparar revienta, lo
+        // que ya estaba firmado y en cola tiene que salir igual: antes la
+        // excepción subía desde acá y el bucle de abajo no llegaba a correr, así
+        // que una sola venta con un importe raro dejaba a todas las demás sin
+        // enviarse, y desde afuera parecía que SUNAT no contestaba.
+        try { prepararDocumentos(); }
+        catch(RuntimeException e) { log.error("No se pudieron preparar documentos nuevos; se sigue con los que ya estaban en cola",e); }
         List<DocumentoPersistido> pendientes=jdbc.query("select d.venta_id,d.nombre_archivo,d.xml_firmado,d.estado,v.serie,v.correlativo " +
                 "from emision_documento d join venta v on v.id=d.venta_id where d.estado in ('POR_ENVIAR','CONSULTANDO') " +
                 "and (d.siguiente_intento is null or d.siguiente_intento<=now()) order by v.fecha_emision,v.correlativo limit 20",
@@ -43,7 +50,13 @@ public class EmisionFacturasWorker {
         var ids=jdbc.query("select v.id from venta v where v.tipo='FACTURA' and v.estado='NUMERADA' " +
                 "and not exists(select 1 from emision_documento d where d.venta_id=v.id) order by v.fecha_emision,v.correlativo limit 20",
                 (rs,n)->rs.getObject(1,UUID.class));
-        for(UUID id:ids) preparar(id);
+        for(UUID id:ids) {
+            // Cada venta se prepara sola. Una que no cuadra no puede arrastrar a
+            // las que sí: quedan sin documento y se reintentan en la vuelta
+            // siguiente, pero las buenas salen hoy.
+            try { preparar(id); }
+            catch(RuntimeException e) { log.error("No se pudo preparar la factura {} para SUNAT: {}",id,e.getMessage()); }
+        }
     }
 
     private void preparar(UUID id) {
@@ -70,6 +83,12 @@ public class EmisionFacturasWorker {
             String estado=estado(respuesta);
             guardar(d.ventaId(),estado,respuesta,d.xml());
         } catch (EmisionTimeoutException timeout) {
+            // SunatDirectoAdapter envuelve CUALQUIER excepción como timeout, así
+            // que acá adentro puede venir un SOAP fault, una credencial mala o un
+            // XML inválido. Sin registrar la causa, el documento se reintenta para
+            // siempre y desde afuera no hay forma de saber qué pasó.
+            log.warn("Envío de {} sin respuesta útil; se reintentará. Causa: {}",d.nombreArchivo(),
+                    timeout.getCause()==null?timeout.getMessage():timeout.getCause().toString(),timeout);
             try {
                 var cdr=emision.consultarCdrDocumento(documento);
                 if (cdr!=null) { guardar(d.ventaId(),estado(cdr),cdr,d.xml()); return; }
