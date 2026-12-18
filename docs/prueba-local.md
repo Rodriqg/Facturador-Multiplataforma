@@ -78,7 +78,10 @@ Para comprobar que escucha hacia afuera, desde la PC:
 curl -o /dev/null -w "%{http_code}\n" http://<IP-DE-LA-PC>:8080/api/v1/clientes
 ```
 
-Un **403** es el resultado correcto: significa que llegó y pidió autenticación.
+Un **401** es el resultado correcto: significa que llegó y pidió autenticación.
+Hasta E13 devolvía **403**, que es el código de "te conozco y no te alcanza el
+permiso" — y por eso la app marcaba la venta como rechazada en vez de reintentar.
+Si hoy ves un 403 acá, algo volvió atrás.
 
 ### 4. Compilar el APK apuntando a esa IP
 
@@ -161,7 +164,7 @@ adb shell "ping -c 2 192.168.0.203"
 
 # 2. el puerto responde? (Android no trae curl; nc -z tampoco funciona)
 adb shell "printf 'GET /api/v1/clientes HTTP/1.0\r\n\r\n' | nc -w 4 192.168.0.203 8080"
-#    un 403 es CORRECTO: llegó y pidió autenticación
+#    un 401 es CORRECTO: llegó y pidió autenticación
 
 # 3. el APK tiene permiso de red?
 adb shell "dumpsys package pe.vidrieria.facturador | grep -i internet"
