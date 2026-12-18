@@ -221,6 +221,78 @@ docker compose --env-file despliegue/.env -f despliegue/docker-compose.yml exec 
 Repita la consulta HTTP o REST y confirme que los datos siguen presentes. `down`
 sin `-v` conserva `postgres_data`; `down -v` sí elimina los datos.
 
+## Azure: lo que está corriendo hoy (2026-12-18)
+
+La VPS terminó siendo una VM de **Azure for Students**, no Oracle. Las secciones 1 a 7 de
+arriba siguen sirviendo para Docker, DuckDNS y el compose; lo que cambia es dónde se abren
+los puertos y que el firewall de Oracle no aplica.
+
+Estado comprobado desde afuera:
+
+```
+http://<dominio>/api/v1/ventas   -> 401      el backend responde, y 401 es el arreglo de E13
+https://<dominio>/api/v1/ventas  -> sin respuesta
+```
+
+El DNS de DuckDNS ya resuelve a la IP de la VM.
+
+### El 443 está filtrado, no vacío
+
+Vale la pena distinguirlo, porque el síntoma es el mismo y la causa no:
+
+```
+curl --connect-timeout 10 https://<dominio>/   ->  cuelga 10,2 s
+```
+
+Si el puerto estuviera abierto y no hubiera nadie escuchando, el sistema operativo
+contestaría un RST y `curl` fallaría al instante. Que se quede colgado hasta agotar el
+tiempo significa que **alguien está tirando los paquetes antes de llegar**: el grupo de
+seguridad de red (NSG) de Azure.
+
+Así que antes de tocar Caddy hay que abrir, en el NSG de la VM:
+
+- **TCP 443** — obligatorio.
+- **UDP 443** — opcional, es HTTP/3; el compose ya publica `443:443/udp`.
+- **TCP 80** — ya está abierto, y tiene que seguir así: Let's Encrypt valida por el 80.
+
+### Para pasar a HTTPS no hay que escribir nada nuevo
+
+`despliegue/` ya tiene todo desde hace días:
+
+```
+despliegue/Caddyfile          {$DOMAIN:localhost} { reverse_proxy backend:8080 }
+despliegue/docker-compose.yml postgres + backend + caddy, con 80, 443 y 443/udp
+```
+
+En la VM, con el NSG ya abierto:
+
+```bash
+echo 'DOMAIN=<tu-subdominio>.duckdns.org' >> despliegue/.env
+cd despliegue
+docker compose -f docker-compose.yml up -d        # sin el override .local
+docker compose logs -f caddy                      # mirar la emisión del certificado
+```
+
+El override `docker-compose.local.yml` **apaga Caddy** (`profiles: no-levantar-en-local`) y
+publica el 8080 al host. Es para la prueba en LAN. En la VM no va.
+
+### Dos trampas
+
+**Hay dos juegos de archivos de despliegue.** Un agente creó `backend/Dockerfile`,
+`backend/docker-compose.deploy.yml` y `backend/.dockerignore` sin encontrar `despliegue/`,
+que ya hacía lo mismo y además tenía Caddy. Hay que quedarse con uno solo: dos definiciones
+en paralelo se desincronizan sin que nadie lo note.
+
+**El `Dockerfile` de `backend/` no instala `curl`.** El healthcheck del compose de
+`despliegue/` es `curl ... http://localhost:8080/api/v1/clientes`. Con esa imagen el backend
+nunca llega a *healthy*, y Caddy —que depende de `service_healthy`— no arranca nunca. El
+`Dockerfile` de `despliegue/` sí hace `apk add --no-cache curl`.
+
+### El dominio no va al repo
+
+El subdominio real vive en `despliegue/.env`, que git ignora. Este repo es público: acá se
+escribe `<dominio>` y nada más, igual que con el RUC y la dirección de la vidriería.
+
 ## Comandos ejecutados de verdad
 
 En esta máquina de desarrollo:
