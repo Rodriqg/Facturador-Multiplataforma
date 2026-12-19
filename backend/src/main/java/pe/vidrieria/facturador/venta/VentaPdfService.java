@@ -48,26 +48,20 @@ public class VentaPdfService {
     public byte[] generar(UUID id, String formato) {
         if (!List.of("A4", "TICKET_80", "TICKET_58").contains(formato))
             throw new IllegalArgumentException("Formato PDF inválido");
-        // La representación impresa de una NOTA DE CRÉDITO todavía no existe: este método
-        // titularía el PDF "BOLETA DE VENTA ELECTRÓNICA" (el `else` de la línea del
-        // denominación) y pondría `03` en el QR en vez de `07`, además de no mostrar el
-        // documento que la nota modifica, que el Anexo N.º 3 exige en la impresa.
-        //
-        // Entregar un PDF mal rotulado es peor que no entregarlo: el cliente se va con un
-        // papel que dice una cosa y un XML que dice otra. Se bloquea explícitamente hasta
-        // que la impresa de la nota esté hecha (E23 es solo backend, sin impresa).
-        var tipoPdf=jdbc.query("select tipo from venta where id=?",(rs,n)->rs.getString(1),id);
-        if(!tipoPdf.isEmpty() && tipoPdf.getFirst()!=null && tipoPdf.getFirst().startsWith("NOTA_CREDITO_"))
-            throw new pe.vidrieria.facturador.comun.ReglaNegocioException(
-                    "La representación impresa de la nota de crédito todavía no está implementada");
-
+        // El `left join` trae el comprobante que la nota modifica. Es `left` y no `join` a
+        // secas porque para una boleta o una factura `documento_modificado_id` es null y el
+        // join duro dejaría sin PDF a todo lo que no sea una nota.
         var encabezados=jdbc.query("select v.id,v.tipo,v.estado,v.serie,v.correlativo,v.fecha_emision,v.op_gravada,v.igv,v.total,v.observacion, " +
+                        "v.motivo_codigo,v.motivo_descripcion, m.tipo as mod_tipo, m.serie as mod_serie, m.correlativo as mod_correlativo, " +
                         "c.tipo_documento,c.numero_documento,c.nombre,c.direccion " +
-                        "from venta v join cliente c on c.id=v.cliente_id where v.id=?",
+                        "from venta v join cliente c on c.id=v.cliente_id " +
+                        "left join venta m on m.id=v.documento_modificado_id where v.id=?",
                 (rs,n)->new Representacion(rs.getString("tipo"),rs.getString("serie"),
                         (Integer)rs.getObject("correlativo"),rs.getObject("fecha_emision",LocalDate.class),rs.getBigDecimal("op_gravada"),
                         rs.getBigDecimal("igv"),rs.getBigDecimal("total"),rs.getString("observacion"),rs.getString("tipo_documento"),
-                        rs.getString("numero_documento"),rs.getString("nombre"),rs.getString("direccion")) ,id);
+                        rs.getString("numero_documento"),rs.getString("nombre"),rs.getString("direccion"),
+                        numeroDocumento(rs.getString("mod_serie"),(Integer)rs.getObject("mod_correlativo")),
+                        rs.getString("mod_tipo"),rs.getString("motivo_codigo"),rs.getString("motivo_descripcion")) ,id);
         if (encabezados.isEmpty()) throw new java.util.NoSuchElementException("No se encontró la venta");
         Representacion venta=encabezados.getFirst();
         if (venta.serie()==null || venta.correlativo()==null || venta.fecha()==null)
@@ -80,7 +74,7 @@ public class VentaPdfService {
     }
 
     public byte[] representar(Representacion venta,List<Detalle> items,String formato,String digest) {
-        String qr=contenidoQr(new DatosQr(rucEmisor,venta.tipo().equals("FACTURA")?"01":"03",venta.serie(),
+        String qr=contenidoQr(new DatosQr(rucEmisor,pe.vidrieria.facturador.comun.Catalogo01.codigo(venta.tipo()),venta.serie(),
                 String.valueOf(venta.correlativo()),venta.igv(),venta.total(),venta.fecha(),codigoDocumento(venta.tipoDocumento()),
                 venta.numeroDocumento(),digest));
         return render(venta,items,formato,qr);
@@ -98,8 +92,8 @@ public class VentaPdfService {
         float margin=ticket?10:42, font=ticket?8:10, leading=ticket?11:15;
         float util=width-2*margin, borde=margin+util;
         List<Linea> lineas=new ArrayList<>();
-        String denominacion=v.tipo().equals("FACTURA")?"FACTURA ELECTRÓNICA":"BOLETA DE VENTA ELECTRÓNICA";
-        String numero=v.serie()+"-"+String.format(java.util.Locale.ROOT,"%08d",v.correlativo());
+        String denominacion=pe.vidrieria.facturador.comun.Catalogo01.denominacion(v.tipo());
+        String numero=numeroDocumento(v.serie(),v.correlativo());
         // En A4 los datos del documento van en un recuadro aparte, a la derecha,
         // como en los ejemplos de SUNAT. El bloque del emisor ocupa la columna
         // izquierda, así que se le acorta el ancho para que no corra por debajo.
@@ -122,6 +116,20 @@ public class VentaPdfService {
         texto(lineas,etiquetaNombre(v.tipoDocumento())+": "+v.nombreCliente(),margin,util,font,false);
         if(v.numeroDocumento()!=null) texto(lineas,etiquetaDocumento(v.tipoDocumento())+": "+v.numeroDocumento(),margin,util,font,false);
         if(v.direccionCliente()!=null && !v.direccionCliente().isBlank()) texto(lineas,"Dirección: "+v.direccionCliente(),margin,util,font,false);
+        // Lo que convierte esto en una nota de crédito válida y no en una boleta con otro
+        // título. El Anexo N.º 3 de la R.S. 318-2017 los pide en la impresa:
+        //   campo 31 — serie y número del documento que modifica
+        //   campo 32 — tipo de ese documento, y ojo: "en la representación impresa debe
+        //              sustituirse el código de tipo de documento por la denominación de
+        //              éste", o sea "FACTURA ELECTRÓNICA", NUNCA el `01` del catálogo
+        //   campo 11 — motivo o sustento, "campo lleno"
+        if(v.esNota()) {
+            lineas.add(new Linea(List.of(),true));
+            texto(lineas,"Documento que modifica: "+pe.vidrieria.facturador.comun.Catalogo01.denominacion(v.modificadoTipo())+" "+v.modificadoNumero(),margin,util,font,true);
+            texto(lineas,"Motivo: "+motivoCatalogo09(v.motivoCodigo()),margin,util,font,false);
+            if(v.motivoDescripcion()!=null && !v.motivoDescripcion().isBlank())
+                texto(lineas,"Sustento: "+v.motivoDescripcion(),margin,util,font,false);
+        }
         lineas.add(new Linea(List.of(),true));
         if(ticket) detalleTicket(lineas,items,margin,borde,util,font); else detalleA4(lineas,items,margin,borde,font);
         lineas.add(new Linea(List.of()));
@@ -130,7 +138,7 @@ public class VentaPdfService {
         texto(lineas,"IMPORTE TOTAL: S/ "+formato(v.total()),margin,util,font,true);
         if(v.observacion()!=null && !v.observacion().isBlank()) { lineas.add(new Linea(List.of())); texto(lineas,v.observacion(),margin,util,font,false); }
         lineas.add(new Linea(List.of()));
-        texto(lineas,v.tipo().equals("FACTURA")?"Representación impresa de la factura electrónica":"Representación impresa de la boleta de venta electrónica",margin,util,font,false);
+        texto(lineas,"Representación impresa de la "+denominacion.toLowerCase(java.util.Locale.ROOT),margin,util,font,false);
 
         int qrSize=ticket?Math.max(64,Math.min(100,(int)(width-2*margin))):150;
         float height=ticket?Math.max(260,(lineas.size()+1)*leading+qrSize+2*margin+15):PDRectangle.A4.getHeight();
@@ -281,10 +289,46 @@ public class VentaPdfService {
     private static String formato(BigDecimal value) { return value==null?"":value.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString(); }
     private static void add(List<String> lines,String value) { if(value!=null&&!value.isBlank()) lines.add(value); }
 
+    /// Los seis motivos del catálogo N.º 09 que el facturador emite. Se imprime la
+    /// denominación y el código entre paréntesis: el cliente entiende el texto y el contador
+    /// necesita el código.
+    static String motivoCatalogo09(String codigo) {
+        String nombre=switch(codigo==null?"":codigo) {
+            case "01" -> "Anulación de la operación";
+            case "02" -> "Anulación por error en el RUC";
+            case "03" -> "Corrección por error en la descripción";
+            case "06" -> "Devolución total";
+            case "07" -> "Devolución por ítem";
+            case "09" -> "Disminución en el valor";
+            default -> null;
+        };
+        if(nombre==null) throw new IllegalArgumentException("Motivo fuera del catálogo 09: "+codigo);
+        return nombre+" ("+codigo+")";
+    }
+
+    /// `FN01-00000001`, el formato con el que la numeración va impresa y en el bloque del
+    /// documento modificado. Devuelve null si el comprobante todavía no tiene número, que es
+    /// el caso del `left join` cuando no hay documento modificado.
+    static String numeroDocumento(String serie,Integer correlativo) {
+        if(serie==null || correlativo==null) return null;
+        return serie+"-"+String.format(java.util.Locale.ROOT,"%08d",correlativo);
+    }
+
     public record DatosQr(String ruc,String tipoComprobante,String serie,String numero,BigDecimal igv,BigDecimal total,
                    LocalDate fecha,String tipoDocumentoAdquirente,String numeroDocumentoAdquirente,String valorResumen) { }
     public record Representacion(String tipo,String serie,Integer correlativo,LocalDate fecha,BigDecimal opGravada,
-            BigDecimal igv,BigDecimal total,String observacion,String tipoDocumento,String numeroDocumento,String nombreCliente,String direccionCliente) { }
+            BigDecimal igv,BigDecimal total,String observacion,String tipoDocumento,String numeroDocumento,String nombreCliente,String direccionCliente,
+            String modificadoNumero,String modificadoTipo,String motivoCodigo,String motivoDescripcion) {
+        /// Para una boleta o una factura, que no modifican nada. Existe para no obligar a
+        /// cada llamador a pasar cuatro `null` que no significan nada en su caso.
+        public Representacion(String tipo,String serie,Integer correlativo,LocalDate fecha,BigDecimal opGravada,
+                BigDecimal igv,BigDecimal total,String observacion,String tipoDocumento,String numeroDocumento,
+                String nombreCliente,String direccionCliente) {
+            this(tipo,serie,correlativo,fecha,opGravada,igv,total,observacion,tipoDocumento,numeroDocumento,
+                    nombreCliente,direccionCliente,null,null,null,null);
+        }
+        public boolean esNota() { return tipo!=null && tipo.startsWith("NOTA_CREDITO_"); }
+    }
     public record Detalle(String descripcion,String unidad,BigDecimal cantidad,BigDecimal precio,BigDecimal importe,BigDecimal valorVenta,BigDecimal igv,
             BigDecimal anchoCm,BigDecimal altoCm) {
         public Detalle(String descripcion,String unidad,BigDecimal cantidad,BigDecimal precio,BigDecimal importe,BigDecimal valorVenta,BigDecimal igv) {
