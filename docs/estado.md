@@ -20,7 +20,8 @@ no tiene arreglo posible**. En una tienda real eso pasa en las primeras semanas,
 estar listo **antes** de la primera emisión real, no después.
 
 **E23 está hecho** (rama `e23-notas-credito`, sin mezclar todavía). Contrato en **v0.4.0**,
-OpenAPI **0.3.0**, solo backend, series **`FN01`** y **`BN01`**. Gate: 83 tests, 0 fallas.
+OpenAPI **0.3.0**, solo backend, series `FN01` y `BN01`. Gate: **92 tests, 0 fallas**, auditado
+por Codex (otro modelo) y revisado por el arquitecto.
 **Dos notas aceptadas por el beta con CDR firmado**: `FN01-1` sobre `F001-6` y `BN01-1` sobre
 `B001-1`, las dos con `ResponseCode=0`.
 
