@@ -19,10 +19,23 @@ La tienda **ya tiene su Certificado Digital Tributario** y su clave ya está car
 no tiene arreglo posible**. En una tienda real eso pasa en las primeras semanas, y tiene que
 estar listo **antes** de la primera emisión real, no después.
 
-**Ya está hecho el lado del arquitecto**: contrato en **v0.4.0** con la sección "Notas de
-crédito" (la decisión de "fuera de v0" quedó revertida y anotada), y el brief de **E23** escrito
-en `docs/entregables.md`. Decidido con Rodrigo: **solo backend**, sin tocar la app, series
-**`FN01`** (modifica factura) y **`BN01`** (modifica boleta). Falta implementarlo.
+**E23 está hecho** (rama `e23-notas-credito`, sin mezclar todavía). Contrato en **v0.4.0**,
+OpenAPI **0.3.0**, solo backend, series **`FN01`** y **`BN01`**. Gate: 83 tests, 0 fallas.
+**Dos notas aceptadas por el beta con CDR firmado**: `FN01-1` sobre `F001-6` y `BN01-1` sobre
+`B001-1`, las dos con `ResponseCode=0`.
+
+Eso **cierra el punto de arquitectura midiendo**: el beta acepta la nota sobre boleta enviada
+individualmente, así que hay **un solo circuito** para las dos y no hace falta el fallback por
+resumen diario.
+
+**Lo que falta ahora: la representación impresa de la nota.** Hoy `/ventas/{id}/pdf` devuelve
+**422** para las notas, a propósito: el PDF saldría rotulado "BOLETA DE VENTA ELECTRÓNICA" y
+con tipo `03` en el QR. Es lo primero que sigue, y es chico.
+
+Los dos bugs que aparecieron al recorrer el camino están en `docs/entregables.md`, sección
+"E23 — resultado". Vale leerlos: el de OpenUBL es el patrón de E22 otra vez (la librería
+rellena un campo sola y el XML igual valida), y habría informado a SUNAT todas las notas con
+el motivo equivocado.
 
 Datos de SUNAT confirmados en fuente oficial (Anexo N.º 8, Catálogo 09, R.S. 193-2020):
 
@@ -209,6 +222,14 @@ recorrerla.
   si Docker Desktop está apagado. Un `BUILD SUCCESS` con tests omitidos no es un
   entregable verificado: mirar siempre el número de `Skipped`. Testcontainers 2.0.5
   funciona bien con Docker 29, ya se comprobó.
+- **`mvn` no está en el PATH.** Hay que usar `backend\mvnw.cmd`. El `JAVA_HOME` del sistema
+  ya apunta al 21, así que el wrapper sale andando.
+- **`Set-Content -Encoding utf8` de PowerShell le mete BOM a los `.java`** y la compilación
+  revienta con un error que no menciona la codificación. Para editar fuentes desde la consola,
+  Python o las herramientas de edición, nunca `Set-Content`.
+- **`git checkout -- <archivo>` se lleva puesto el trabajo sin commitear**, y en un archivo que
+  acabás de escribir entero eso es todo. Pasó en E23. Commitear antes de romper nada a
+  propósito.
 - **`flutter test` en `app/`**: si pide Developer Mode, correr `flutter pub get` primero.
   Lo necesita drift para los symlinks en Windows.
 - **CLI de Copilot**: rechaza prompts multilínea. Dejar el brief en un archivo fuera del
@@ -330,7 +351,6 @@ SUNAT al Buzón SOL y va en `SUNAT_CERTIFICADO_CLAVE` del `.env`, nunca en el re
 2. La clave del certificado, del Buzón SOL.
 3. ~~Un usuario SOL **con permiso de consulta**.~~ **Hecho el 18/12.** Rodrigo creó un usuario
    secundario y lo cargó en el `.env`. Ver "El usuario SOL" abajo.
-4. Notas de crédito, para poder corregir un comprobante mal emitido. **Contrato y brief listos
-   (E23); falta implementar.**
+4. ~~Notas de crédito.~~ **Hechas en E23** (backend; falta la impresa y la pantalla).
 
 El `.env` ya tiene el bloque `#PROD` escrito y comentado, con estos pasos en orden.
