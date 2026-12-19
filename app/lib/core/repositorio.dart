@@ -25,6 +25,22 @@ abstract interface class Repositorio {
     FormatoPdf formato,
   });
 
+  /// Los ítems del comprobante, para poder prellenar una nota de crédito con lo
+  /// que de verdad se vendió en vez de hacerle tipear todo de nuevo.
+  Future<List<VentaItemNueva>> itemsDelComprobante(String ventaId);
+
+  /// Emite una nota de crédito sobre `ventaId`.
+  ///
+  /// **Esta operación NO es offline.** Todo lo demás en esta app se encola y se
+  /// sincroniza después, pero una nota no: el backend tiene que validar que la
+  /// suma de las notas no pase el total del comprobante, y eso depende de las
+  /// otras notas que el teléfono no conoce. Dejarla salir offline sería prometer
+  /// una numeración que puede no existir. Si no hay conexión, falla y lo dice.
+  Future<ComprobanteVenta> crearNotaCredito(
+    String ventaId,
+    NotaCreditoNueva nota,
+  );
+
   /// Borra la sesión y devuelve a la pantalla de ingreso. Existe porque sin
   /// esto no había cómo volver a entrar: el token dura ocho horas, y al
   /// vencerse la app seguía mostrando el menú como si nada.
@@ -234,6 +250,43 @@ class RepositorioMemoria implements Repositorio {
   Future<int> contarVentasPendientes() async {
     if (db != null) return db!.contarPendientes();
     return ventasLocales.length;
+  }
+
+  /// En memoria la nota se arma igual que en el servidor pero sin red: sirve
+  /// para los tests de pantalla y para que la app corra sin backend.
+  @override
+  Future<List<VentaItemNueva>> itemsDelComprobante(String ventaId) async {
+    final venta = ventasLocales.where((v) => v.id == ventaId);
+    return venta.isEmpty ? const [] : venta.first.items;
+  }
+
+  @override
+  Future<ComprobanteVenta> crearNotaCredito(
+    String ventaId,
+    NotaCreditoNueva nota,
+  ) async {
+    final original = comprobantes[ventaId];
+    if (original == null) {
+      throw StateError('No se encontró el comprobante $ventaId');
+    }
+    Decimal total = Decimal.zero;
+    for (final item in nota.items) {
+      total += item.importeConIgv ??
+          (item.precioUnitarioConIgv ?? Decimal.zero) * item.cantidad;
+    }
+    final creada = ComprobanteVenta(
+      id: nota.id,
+      tipo: original.tipo == TipoVenta.FACTURA
+          ? TipoVenta.NOTA_CREDITO_FACTURA
+          : TipoVenta.NOTA_CREDITO_BOLETA,
+      total: total,
+      estado: EstadoComprobante.EN_COLA,
+      serie: original.tipo == TipoVenta.FACTURA ? 'FN01' : 'BN01',
+      correlativo: 1,
+      fechaEmision: DateTime.now(),
+    );
+    comprobantes[nota.id] = creada;
+    return creada;
   }
 
   @override

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/comprobante.dart';
 import '../../core/modelos.dart';
@@ -200,6 +201,34 @@ class _ComprobantePageState extends ConsumerState<ComprobantePage> {
               compartiendo ? 'Abriendo selector...' : 'Enviar por WhatsApp',
             ),
           ),
+          // Solo sobre una boleta o factura que SUNAT ya aceptó. Sobre una
+          // cotización no hay nada que corregir, y una nota no se corrige con
+          // otra nota: el backend lo rechaza igual, pero ofrecer un botón que va
+          // a fallar es peor que no ofrecerlo.
+          if (comprobante.admiteNotaCredito) ...[
+            const SizedBox(height: 24),
+            const Divider(),
+            const SizedBox(height: 8),
+            Text(
+              '¿Te equivocaste o te devolvieron algo?',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            // Esto es lo que más se malentiende, así que lo dice la pantalla y
+            // no un manual: la nota NO borra el comprobante.
+            Text(
+              'Una nota de crédito corrige este comprobante. No lo borra: '
+              '${comprobante.serieCorrelativo} sigue emitido y aceptado.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () =>
+                  context.push('/nota-credito', extra: comprobante),
+              icon: const Icon(Icons.receipt_long),
+              label: const Text('Emitir nota de crédito'),
+            ),
+          ],
         ],
       ),
     );

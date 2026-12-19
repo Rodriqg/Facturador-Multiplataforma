@@ -10,6 +10,7 @@ import 'features/productos/productos_page.dart';
 import 'features/ventas/nueva_venta_page.dart';
 import 'features/ventas/ventas_page.dart';
 import 'features/comprobante/comprobante_page.dart';
+import 'features/notas/nota_credito_page.dart';
 import 'core/modelos.dart';
 import 'core/db/base_datos.dart';
 import 'core/repositorio.dart';
@@ -125,6 +126,11 @@ final router = GoRouter(
           NuevaVentaPage(tipo: estado.pathParameters['tipo']!),
     ),
     GoRoute(path: '/ventas', builder: (_, __) => const VentasPage()),
+    GoRoute(
+      path: '/nota-credito',
+      builder: (_, estado) =>
+          NotaCreditoPage(comprobante: estado.extra! as ComprobanteVenta),
+    ),
     GoRoute(
       path: '/comprobante',
       builder: (_, estado) =>

@@ -460,6 +460,65 @@ class RepositorioHttp implements Repositorio {
   Future<Map<String, dynamic>> vistaPrevia(VentaNueva venta) async =>
       _postVenta('ventas/vista-previa', venta.toJson());
 
+  @override
+  Future<List<VentaItemNueva>> itemsDelComprobante(String ventaId) async {
+    final cuerpo = await obtenerVenta(ventaId);
+    final items = (cuerpo['items'] as List?) ?? const [];
+    return [
+      for (final item in items.cast<Map<String, dynamic>>())
+        VentaItemNueva(
+          descripcion: (item['descripcion'] ?? '') as String,
+          productoId: item['producto_id'] as String?,
+          unidadSunat: UnidadSunat.values.byName(
+            (item['unidad_sunat'] ?? 'UNIDAD') as String,
+          ),
+          anchoCm: _decimalOpcional(item['ancho_cm']),
+          altoCm: _decimalOpcional(item['alto_cm']),
+          cantidad: _decimalOpcional(item['cantidad']) ?? Decimal.one,
+          // El original se devuelve con su precio unitario ya calculado, así que
+          // la nota se arma SIEMPRE por unitario, cualquiera haya sido el modo
+          // con el que se cargó la venta. Si se copiara el modo TOTAL habría que
+          // recalcular el importe y los dos lados podrían no coincidir.
+          modoPrecio: ModoPrecio.UNITARIO,
+          precioUnitarioConIgv: _decimalOpcional(
+            item['precio_unitario_con_igv'],
+          ),
+        ),
+    ];
+  }
+
+  @override
+  Future<ComprobanteVenta> crearNotaCredito(
+    String ventaId,
+    NotaCreditoNueva nota,
+  ) async {
+    final cuerpo = await _postVenta(
+      'ventas/${Uri.encodeComponent(ventaId)}/nota-credito',
+      nota.toJson(),
+    );
+    final comprobante = _comprobanteDesdeJson(cuerpo);
+    // Se guarda igual que cualquier comprobante para que aparezca en la lista
+    // sin tener que volver a pedirla al servidor.
+    await db.guardarRespuestaServidor(
+      ventaId: comprobante.id,
+      serie: comprobante.serie,
+      correlativo: comprobante.correlativo,
+      estado: comprobante.serie == null ? 'PENDIENTE' : 'SINCRONIZADA',
+      estadoSunat: comprobante.estado.name,
+      fechaEmision: comprobante.fechaEmision
+          ?.toIso8601String()
+          .split('T')
+          .first,
+      total: comprobante.total.toStringAsFixed(2),
+    );
+    return comprobante;
+  }
+
+  static Decimal? _decimalOpcional(Object? valor) {
+    if (valor == null) return null;
+    return Decimal.tryParse(valor.toString());
+  }
+
   Future<Map<String, dynamic>> obtenerVenta(String id) async =>
       _getMap('ventas/${Uri.encodeComponent(id)}');
 
