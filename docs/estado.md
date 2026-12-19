@@ -29,9 +29,24 @@ Eso **cierra el punto de arquitectura midiendo**: el beta acepta la nota sobre b
 individualmente, así que hay **un solo circuito** para las dos y no hace falta el fallback por
 resumen diario.
 
-**Lo que falta ahora: la representación impresa de la nota.** Hoy `/ventas/{id}/pdf` devuelve
-**422** para las notas, a propósito: el PDF saldría rotulado "BOLETA DE VENTA ELECTRÓNICA" y
-con tipo `03` en el QR. Es lo primero que sigue, y es chico.
+**E24 y E25 también están hechos** (rama `e24-nota-credito-pdf`, apilada sobre la de E23).
+E24 es la **representación impresa** de la nota, según el Anexo N.º 3 de la R.S. 318-2017.
+E25 es **la matriz**: doce casos recorridos de punta a punta contra el beta, **12 de 12**,
+incluidas las dos boletas por resumen diario (`RC-20261219-1, ha sido aceptado`).
+
+**La base de pruebas quedó limpia (19/12/2026).** Se borraron las 11 ventas de prueba, sus 15
+ítems, los 6 documentos de emisión, los 5 vínculos de resumen y los 2 resúmenes; los
+correlativos de `F001` y `B001` volvieron a 0. Los 4 clientes y los 8 productos **se quedaron**.
+Hay respaldo previo en `C:\Users\rodri\Respaldos_Vidrieria\` (fuera del repo).
+
+> **OJO CON LA SECUENCIA.** La base desplegada está en **V4**. La migración
+> `V5__notas_credito.sql` existe en el repo pero **todavía no está aplicada**, porque E23 no
+> está mezclado: por eso la tabla `serie` solo tiene `B001` y `F001`, sin `FN01` ni `BN01`.
+> **Las notas de crédito no funcionan en el entorno desplegado hasta mezclar el PR y volver a
+> desplegar el backend.** Flyway aplica la V5 sola al arrancar.
+
+**Lo que falta: el front de las notas.** El backend está completo y probado; la app todavía no
+sabe que las notas existen.
 
 Los dos bugs que aparecieron al recorrer el camino están en `docs/entregables.md`, sección
 "E23 — resultado". Vale leerlos: el de OpenUBL es el patrón de E22 otra vez (la librería
