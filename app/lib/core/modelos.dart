@@ -9,7 +9,57 @@ enum TipoPrecio { POR_UNIDAD, POR_PIE2 }
 
 enum UnidadSunat { UNIDAD, METRO, SERVICIO }
 
-enum TipoVenta { COTIZACION, BOLETA, FACTURA }
+enum TipoVenta {
+  COTIZACION,
+  BOLETA,
+  FACTURA,
+  NOTA_CREDITO_BOLETA,
+  NOTA_CREDITO_FACTURA;
+
+  /// Una nota de crédito no se crea desde "nueva venta": nace siempre de un
+  /// comprobante que ya existe. Varias pantallas tienen que saber distinguirlas.
+  bool get esNotaCredito =>
+      this == TipoVenta.NOTA_CREDITO_BOLETA ||
+      this == TipoVenta.NOTA_CREDITO_FACTURA;
+
+  /// Qué puede recibir una nota de crédito. Una cotización no es un comprobante
+  /// fiscal, y una nota no se corrige con otra nota.
+  bool get admiteNotaCredito =>
+      this == TipoVenta.BOLETA || this == TipoVenta.FACTURA;
+}
+
+/// Catálogo N.º 09 de SUNAT, acotado a los seis motivos que el facturador emite.
+/// El `codigo` es lo que viaja al backend; la `etiqueta` es lo que lee quien
+/// atiende el mostrador, que no tiene por qué saberse el catálogo de memoria.
+enum MotivoNotaCredito {
+  anulacion('01', 'Anular todo el comprobante', 'Se anula la operación entera.'),
+  errorRuc('02', 'Error en el RUC', 'El RUC del cliente salió mal.'),
+  errorDescripcion(
+    '03',
+    'Error en la descripción',
+    'La descripción de lo vendido salió mal.',
+  ),
+  devolucionTotal('06', 'Devolución total', 'El cliente devolvió todo.'),
+  devolucionItem('07', 'Devolución de algunos ítems', 'Volvió parte del pedido.'),
+  disminucionValor(
+    '09',
+    'Rebaja de precio',
+    'Se acordó un precio menor; la nota lleva solo la rebaja.',
+  );
+
+  const MotivoNotaCredito(this.codigo, this.etiqueta, this.ayuda);
+  final String codigo;
+  final String etiqueta;
+  final String ayuda;
+
+  /// Los motivos que anulan el comprobante completo. Con cualquiera de estos la
+  /// nota tiene que llevar **todos** los ítems del original, así que la pantalla
+  /// los copia sola y no deja elegir.
+  bool get esPorElTotal =>
+      this == MotivoNotaCredito.anulacion ||
+      this == MotivoNotaCredito.errorRuc ||
+      this == MotivoNotaCredito.devolucionTotal;
+}
 
 enum EstadoVenta {
   COTIZACION,
@@ -101,7 +151,18 @@ class ComprobanteVenta {
     TipoVenta.BOLETA => 'Boleta',
     TipoVenta.FACTURA => 'Factura',
     TipoVenta.COTIZACION => 'Cotización',
+    TipoVenta.NOTA_CREDITO_BOLETA => 'Nota de crédito (boleta)',
+    TipoVenta.NOTA_CREDITO_FACTURA => 'Nota de crédito (factura)',
   };
+
+  bool get esNotaCredito => tipo.esNotaCredito;
+
+  /// Solo se puede emitir una nota sobre un comprobante que SUNAT ya aceptó: si
+  /// todavía no está aceptado no hay nada que corregir, y si fue rechazado no
+  /// existe para SUNAT. El backend lo valida igual; esto es para no ofrecer en
+  /// pantalla un botón que va a fallar.
+  bool get admiteNotaCredito =>
+      tipo.admiteNotaCredito && estado == EstadoComprobante.ACEPTADA;
 
   String get serieCorrelativo => serie != null && correlativo != null
       ? '$serie-${correlativo.toString().padLeft(8, '0')}'
@@ -295,5 +356,36 @@ class Producto {
     'activo': activo,
     'creado_en': creadoEn.toIso8601String(),
     'actualizado_en': actualizadoEn.toIso8601String(),
+  };
+}
+
+
+/// Lo que la app manda a `POST /ventas/{id}/nota-credito`.
+///
+/// No tiene cliente: la nota **hereda** el del comprobante que modifica, y
+/// mandarlo sería dejar que se desincronicen. Tampoco tiene tipo: lo decide el
+/// backend según qué comprobante se esté corrigiendo.
+class NotaCreditoNueva {
+  const NotaCreditoNueva({
+    required this.id,
+    required this.motivo,
+    required this.sustento,
+    required this.items,
+    this.observacion,
+  });
+
+  final String id;
+  final MotivoNotaCredito motivo;
+  final String sustento;
+  final List<VentaItemNueva> items;
+  final String? observacion;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'motivo_codigo': motivo.codigo,
+    'motivo_descripcion': sustento,
+    'items': [for (final item in items) item.toJson()],
+    if (observacion != null && observacion!.isNotEmpty)
+      'observacion': observacion,
   };
 }
