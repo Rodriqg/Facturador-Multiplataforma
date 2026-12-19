@@ -835,3 +835,48 @@ culpable hasta la regla y la plantilla de xbuilder, y cerró con la afirmación 
 "NO ENCONTRÉ NADA QUE BLOQUEE". Lo que se le pidió y no hizo: inventar casos propios (más
 líneas, cantidades fraccionarias); lo declaró él mismo en vez de callarlo, que es lo que
 importa. Costo: un pedido, una vuelta, sin ida y vuelta de aclaraciones.
+
+## E23 — Claude escribe, Codex audita: el encargo angosto contra el amplio
+
+El dato de esta ola no es sobre el código, es **sobre cómo se le pide**. El mismo Codex, en la
+misma sesión, con el mismo worktree, falló dos veces y entregó a la tercera — y lo único que
+cambió fue el tamaño del encargo.
+
+| intento | encargo | trabajó | entregó |
+|---|---|---|---|
+| 1 | brief de 6 categorías + 3 mutaciones + veredicto | 57 s | solo el gate, y volvió al prompt |
+| 2 | "seguí el brief hasta el final, no pares" | 16 s | un parte de situación: "no puedo presentar la auditoría todavía" |
+| 3 | **un solo trabajo**: romper tres arreglos, tres líneas de respuesta | 1 m 36 s | las tres mutaciones, con mensajes literales y `git status` limpio |
+
+El tercero reprodujo **independientemente** los tres hallazgos del autor, con los mismos
+números: `expected: <02> but was: <01>`, `Se acreditaron 2400.00 sobre una factura de 1760.00`,
+y las 3 fallas del tope. Confirmación real de que los tests no son decorativos, que es
+justamente lo que no puede dar el que escribió el código.
+
+**La skill ya lo decía** ("encargo angosto rinde mucho más que 'revisá este PR'") y no le hice
+caso: le mandé las seis categorías de una. Dos intentos perdidos son el costo de no leer la
+propia skill. En E22 el encargo también había sido angosto —auditar un arreglo puntual— y
+salió en una vuelta. Es el mismo patrón dos veces.
+
+**Qué hacer la próxima:** las categorías que son `grep` (dinero por tipo, carpetas tocadas,
+tests suprimidos, atajos por valor esperado) las corre el arquitecto en dos minutos y no
+necesitan otro modelo. Al agente externo se le manda **solo lo que requiere ejecutar y
+comparar**: romper los arreglos, atacar un workaround puntual, buscar un invariante concreto.
+Una cosa por mensaje.
+
+**Un falso positivo que vale anotar:** en el intento 2 Codex avisó que había visto `float` en
+el código del PDF. Honesto —dijo "eso no basta para determinar si se usan en una ruta de
+dinero"— pero falso: los 20 `float` de `VentaPdfService` son coordenadas de PDFBox (márgenes,
+anchos, posiciones x/y) y ninguno lo tocó E23. Un `grep` por tipo acotado al diff lo descarta
+en un minuto; el encargo amplio hizo que lo reportara a medio investigar.
+
+### Lo que encontró el autor revisándose a sí mismo
+
+Tres cosas, todas **después** de que el gate estuviera en verde, y ninguna la habría visto el
+auditor con el encargo que recibió: el `]]>` que cierra el CDATA y deja el comprobante trabado
+en silencio, el motivo largo que salía como 409 "El dato ya está registrado", y que ningún test
+pasaba por HTTP ni probaba el caso vecino. La sonda del `]]>` costó un minuto y nació de
+preguntarse "¿qué pasa si el único texto libre del XML trae algo hostil?".
+
+Moraleja para el reparto: la capa del arquitecto **no es redundante con la del auditor**. El
+auditor confirma lo que ya se midió; el que escribió es el que sabe dónde no miró.

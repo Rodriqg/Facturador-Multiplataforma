@@ -1739,6 +1739,41 @@ para que no haya abrazo mortal.
   catálogo 09, y que una nota no se modifique a sí misma. Un script, una restauración o una
   migración futura no tienen que poder escribir una nota inválida. Con tests que lo prueban.
 
+#### Revisión del arquitecto y auditoría de Codex
+
+Gate final: **92 tests, 0 fallas, 4 omitidos** (los de beta, optativos).
+
+**Codex** (auditoría en frío, otro modelo) reprodujo las tres mutaciones de forma
+independiente, con los mismos mensajes: `(a)` 2 tests, `expected: <02> but was: <01>`;
+`(b)` 1 test, `Se acreditaron 2400.00 sobre una factura de 1760.00`; `(c)` 3 tests. Worktree
+limpio. Los tests no son decorativos. Le costó tres intentos y el motivo está en
+`docs/agentes/evaluacion.md`: el encargo amplio no funcionó, el angosto sí.
+
+**La revisión del arquitecto encontró tres cosas más**, todas con el gate ya en verde:
+
+1. **`]]>` en el motivo dejaba el comprobante trabado en silencio.** Cierra el CDATA del
+   `cbc:Description` y el XML sale malformado — pero falla en el **worker**, no en el request:
+   la nota se creaba, se numeraba, devolvía 201, y después `prepararDocumentos()` logueaba y
+   seguía de largo. Sin documento de emisión, reintentándose para siempre, sin llegar a SUNAT
+   y sin avisarle a nadie. El modo de falla de E20. Ahora se valida en el borde de la API.
+   Lo demás aguanta: acentos, comillas, `&` y texto que parece XML viajan bien, y la
+   corrección del catálogo 09 le pega igual al elemento correcto (comprobado con una sonda).
+2. **Un motivo de más de 250 caracteres devolvía 409 "El dato ya está registrado"**, porque
+   pegaba contra el `VARCHAR(250)`. Para un campo largo eso es mentira. Ahora es 400.
+3. **Faltaban el caso vecino y el formato de cable.** El caso vecino es el discriminador de la
+   ola 3: el **mismo** total repartido en otra cantidad de ítems. Y no da lo mismo —
+   `4×155+6×190` da `1491.52/268.48` y `10×176` da `1491.53/268.47`— así que si diera
+   `1491.52` el código estaría reconociendo el total. El formato de cable: todos los tests
+   llamaban al service directo, ninguno probaba que `motivo_codigo` llegue en snake_case;
+   `NotaCreditoHttpTest` pega por HTTP y fija 201 / 200 / 422 / 404 / 400.
+
+Las seis categorías del encargo quedaron: **dinero** sin `float`/`double` en ruta de dinero
+(los 20 de `VentaPdfService` son coordenadas de PDFBox y son de E7a); **atajos por valor
+esperado** ninguno (los aciertos de `grep` son comentarios); **el workaround de OpenUBL**
+resistió todo menos `]]>`, ya arreglado; **el tope** aguanta encadenado y simultáneo;
+**contrato** conforme, ahora probado por HTTP; **reglas duras** solo `backend/` y `docs/`, sin
+secretos ni tests suprimidos.
+
 #### Dudas sobre el contrato
 
 Ninguna. Lo que estaba abierto (el camino de la nota de boleta) lo resolvió el beta.
