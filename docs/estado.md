@@ -1,7 +1,50 @@
 # Estado del proyecto
 
 Dónde quedó todo, para que una sesión nueva arranque sin releer el historial.
-**Última actualización: 2026-12-13**, al cerrar la ola 7.
+**Última actualización: 2026-12-18**, al cerrar E20, E21 y E22.
+
+## Continuamos acá
+
+Lo último que se hizo: **la emisión a SUNAT quedó funcionando de punta a punta** contra el
+beta, después de tres bugs encadenados que nadie había visto porque el adaptador siempre
+estuvo en `falsa` (E20, E21, E22 — leelos en `docs/entregables.md`, explican el porqué).
+Once comprobantes aceptados con CDR firmado por SUNAT: cinco boletas por resumen diario y
+seis facturas individuales.
+
+La tienda **ya tiene su Certificado Digital Tributario** y su clave ya está cargada en
+`despliegue/.env`, en el bloque `#PROD`. Ver la sección "El certificado de firma" abajo.
+
+**Lo que toca ahora: las notas de crédito.** Decidido con Rodrigo el 18/12. Hoy no existen
+—el enum de tipos es `COTIZACION | BOLETA | FACTURA`— así que **un comprobante mal emitido
+no tiene arreglo posible**. En una tienda real eso pasa en las primeras semanas, y tiene que
+estar listo **antes** de la primera emisión real, no después.
+
+El contrato todavía las declara "fuera de v0" (`contrato/modelo-datos.md`): hay que revertir
+esa decisión explícitamente y dejarlo anotado. Datos de SUNAT ya confirmados en fuente
+oficial (Anexo N.º 8, Catálogo 09, R.S. 193-2020):
+
+| Código | Motivo |
+|--------|--------|
+| 01 | Anulación de la operación |
+| 02 | Anulación por error en el RUC |
+| 03 | Corrección por error en la descripción |
+| 06 | Devolución total |
+| 07 | Devolución por ítem |
+| 09 | Disminución en el valor |
+
+(La tabla completa llega a 13; el 13 lo agregó la R.S. 193-2020 para corregir la forma de
+pago al crédito. El PDF oficial extrae con las columnas corridas dos filas: verificar contra
+dos fuentes antes de codificar.)
+
+Falta decidir una cosa de arquitectura, y **no está resuelta**: una nota de crédito sobre una
+**boleta** puede informarse por **resumen diario** o **individualmente**, y las fuentes no
+coinciden en los plazos (5 días en una página de SUNAT, 3 en otras para notas de factura).
+Hay que confirmarlo en la guía oficial del resumen diario antes de elegir el camino, porque
+cambia si se reusa el circuito del resumen o el del documento individual.
+
+**No activar producción todavía.** La base tiene once ventas de prueba; si se activa, se
+emiten como comprobantes fiscales reales. El `.env` tiene los pasos en orden en el bloque
+`#PROD`.
 
 ## En una línea
 
@@ -211,7 +254,8 @@ No se compra a un proveedor privado. Y es distinto de la clave SOL: la clave sir
 portal (SEE-SOL), donde firma SUNAT; en SEE-Del Contribuyente, que es lo nuestro, firma el
 emisor. La condición SEXTO de sus términos autoriza justamente ese uso.
 
-**Vence el 18/12/2029** (3 años desde su emisión). El día que vence, la emisión se corta en
+**Vence el 17/12/2029** (emitido el 18/12/2026; verificado con `keytool`, el certificado
+dice `until: Mon Dec 17 18:41:25 PET 2029`). El día que vence, la emisión se corta en
 seco. No hay aviso automático: si nadie lo renueva, la tienda deja de poder facturar.
 
 El archivo vive en `despliegue/certificados/certificado.p12`, fuera de git. Su clave la manda
