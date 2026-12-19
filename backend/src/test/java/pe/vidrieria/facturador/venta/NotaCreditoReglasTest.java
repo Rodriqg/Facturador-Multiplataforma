@@ -323,15 +323,18 @@ class NotaCreditoReglasTest {
         assertThrows(IllegalArgumentException.class,()->service.crearNotaCredito(factura,n));
     }
 
-    /// El PDF de una nota saldria rotulado "BOLETA DE VENTA ELECTRONICA" y con tipo 03 en
-    /// el QR. Mientras la impresa de la nota no exista, el endpoint tiene que negarse en
-    /// vez de entregar un papel que no coincide con el XML.
-    @Test void elPdfDeUnaNotaTodaviaNoSeEntrega(){
+    /// En E23 este test afirmaba lo CONTRARIO: que el endpoint devolvía 422, porque el PDF
+    /// habría salido rotulado "BOLETA DE VENTA ELECTRÓNICA" y con tipo 03 en el QR. E24
+    /// implementó la impresa según el Anexo N.º 3, así que ahora el papel sí se entrega.
+    /// Se deja dado vuelta, y no borrado, para que quede el rastro de por qué estuvo
+    /// bloqueado. El detalle de los campos del Anexo está en `NotaCreditoPdfTest`.
+    @Test void elPdfDeUnaNotaYaSeEntrega(){
         var nota=service.crearNotaCredito(facturaAceptada(),nota("07",new BigDecimal("1"),new BigDecimal("380.00")));
         UUID idNota=(UUID)nota.get("id");
         var pdf=contexto.getBean(VentaPdfService.class);
-        var falla=assertThrows(ReglaNegocioException.class,()->pdf.generar(idNota,"A4"));
-        assertTrue(falla.getMessage().contains("impresa"),falla.getMessage());
+        byte[] papel=assertDoesNotThrow(()->pdf.generar(idNota,"A4"));
+        assertTrue(papel.length>1000,"un PDF de verdad pesa más que esto: "+papel.length);
+        assertEquals("%PDF",new String(papel,0,4,java.nio.charset.StandardCharsets.US_ASCII));
     }
 
     /// La base tiene que rechazar una nota mal formada aunque Java la deje pasar: un
