@@ -47,7 +47,10 @@ public class EmisionFacturasWorker {
     public void prepararDocumentos() {
         if (ruc==null || ruc.isBlank() || razonSocial==null || razonSocial.isBlank())
             throw new IllegalStateException("Configure SUNAT_RUC y SUNAT_RAZON_SOCIAL para emitir facturas");
-        var ids=jdbc.query("select v.id from venta v where v.tipo='FACTURA' and v.estado='NUMERADA' " +
+        // Las notas de crédito viajan por el MISMO circuito individual que las facturas
+        // (contrato v0.4.0): un solo camino, incluidas las que modifican una boleta.
+        var ids=jdbc.query("select v.id from venta v where v.tipo in ('FACTURA','NOTA_CREDITO_BOLETA','NOTA_CREDITO_FACTURA') " +
+                "and v.estado='NUMERADA' " +
                 "and not exists(select 1 from emision_documento d where d.venta_id=v.id) order by v.fecha_emision,v.correlativo limit 20",
                 (rs,n)->rs.getObject(1,UUID.class));
         for(UUID id:ids) {
@@ -55,21 +58,47 @@ public class EmisionFacturasWorker {
             // las que sí: quedan sin documento y se reintentan en la vuelta
             // siguiente, pero las buenas salen hoy.
             try { preparar(id); }
-            catch(RuntimeException e) { log.error("No se pudo preparar la factura {} para SUNAT: {}",id,e.getMessage()); }
+            catch(RuntimeException e) { log.error("No se pudo preparar el documento {} para SUNAT: {}",id,e.getMessage()); }
         }
     }
 
     private void preparar(UUID id) {
-        var cab=jdbc.queryForMap("select v.serie,v.correlativo,v.fecha_emision,c.tipo_documento,c.numero_documento,c.nombre " +
-                "from venta v join cliente c on c.id=v.cliente_id where v.id=?",id);
+        var cab=jdbc.queryForMap("select v.tipo,v.serie,v.correlativo,v.fecha_emision,v.motivo_codigo,v.motivo_descripcion,v.documento_modificado_id, " +
+                "c.tipo_documento,c.numero_documento,c.nombre from venta v join cliente c on c.id=v.cliente_id where v.id=?",id);
         List<GeneradorXmlSunat.Item> items=jdbc.query("select descripcion,unidad_sunat,cantidad,valor_unitario,valor_venta,igv,importe_con_igv from venta_item where venta_id=? order by id",
                 (rs,n)->new GeneradorXmlSunat.Item(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7)),id);
         int correlativo=((Number)cab.get("correlativo")).intValue(); String serie=(String)cab.get("serie");
-        byte[] xml=firmador.firmar(generador.factura(new GeneradorXmlSunat.Factura(ruc,razonSocial,serie,correlativo,
-                ((java.sql.Date)cab.get("fecha_emision")).toLocalDate(),(String)cab.get("tipo_documento"),
-                (String)cab.get("numero_documento"),(String)cab.get("nombre"),items)));
-        String nombre=ruc+"-01-"+serie+"-"+correlativo+".xml";
-        jdbc.update("insert into emision_documento(venta_id,nombre_archivo,xml_firmado,estado) values(?,?,?,'POR_ENVIAR')",id,nombre,xml);
+        String tipo=(String)cab.get("tipo");
+        var fecha=((java.sql.Date)cab.get("fecha_emision")).toLocalDate();
+        boolean esNota=tipo.startsWith("NOTA_CREDITO_");
+        byte[] sinFirmar;
+        if (esNota) {
+            // El documento modificado ya tiene número: se lee de la base, no se recalcula.
+            var modificado=jdbc.queryForMap("select tipo,serie,correlativo from venta where id=?",cab.get("documento_modificado_id"));
+            String serieNumero=modificado.get("serie")+"-"+((Number)modificado.get("correlativo")).intValue();
+            sinFirmar=generador.notaCredito(new GeneradorXmlSunat.NotaCredito(ruc,razonSocial,serie,correlativo,fecha,
+                    (String)cab.get("tipo_documento"),(String)cab.get("numero_documento"),(String)cab.get("nombre"),
+                    serieNumero,codigoCatalogo01((String)modificado.get("tipo")),
+                    (String)cab.get("motivo_codigo"),(String)cab.get("motivo_descripcion"),items));
+        } else {
+            sinFirmar=generador.factura(new GeneradorXmlSunat.Factura(ruc,razonSocial,serie,correlativo,fecha,
+                    (String)cab.get("tipo_documento"),(String)cab.get("numero_documento"),(String)cab.get("nombre"),items));
+        }
+        // SUNAT valida el NOMBRE del archivo: RUC-tipo-serie-correlativo.xml, con el tipo del
+        // catálogo 01. Una nota es 07, no 01. Con el tipo equivocado el envío se rechaza antes
+        // de que nadie mire el contenido.
+        String nombre=ruc+"-"+codigoCatalogo01(tipo)+"-"+serie+"-"+correlativo+".xml";
+        jdbc.update("insert into emision_documento(venta_id,nombre_archivo,xml_firmado,estado) values(?,?,?,'POR_ENVIAR')",id,nombre,firmador.firmar(sinFirmar));
+    }
+
+    /** Catálogo 01 de SUNAT. Las dos notas de crédito comparten el `07`. */
+    static String codigoCatalogo01(String tipoDelContrato) {
+        return switch (tipoDelContrato) {
+            case "FACTURA" -> "01";
+            case "BOLETA" -> "03";
+            case "NOTA_CREDITO_BOLETA", "NOTA_CREDITO_FACTURA" -> "07";
+            default -> throw new IllegalArgumentException("Tipo sin código del catálogo 01: " + tipoDelContrato);
+        };
     }
 
     private void procesar(DocumentoPersistido d) {

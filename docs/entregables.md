@@ -1586,3 +1586,200 @@ sin cuenta de por medio—, pero queda anotado como no medido.
 - `SUNAT_CONSULTA_ENDPOINT` para producción y el usuario SOL con permiso de consulta.
 - El reenvío de un documento que no se puede consultar: medido que no duplica en el beta, no
   en producción. No se tocó.
+
+---
+
+## Ola 12 — notas de crédito. Solo backend
+
+### E23 — notas de crédito, lado servidor — carpeta `backend/`
+
+Rama `e23-notas-credito`. **Solo `backend/`** y estos docs. Contrato: `modelo-datos.md` **v0.4.0**,
+sección "Notas de crédito" — leerla entera antes de escribir nada, incluida la advertencia del
+motivo `09`.
+
+Decidido con Rodrigo el 18/12/2026: **solo backend**, sin tocar la app. Series **`FN01`** (modifica
+factura) y **`BN01`** (modifica boleta).
+
+#### Alcance
+
+1. `tipo` de `venta` acepta `NOTA_CREDITO_BOLETA` y `NOTA_CREDITO_FACTURA`; tres campos nuevos
+   (`documento_modificado_id`, `motivo_codigo`, `motivo_descripcion`) obligatorios en esos dos
+   tipos y prohibidos en el resto. Migración de base.
+2. Dos filas nuevas en `serie` (`FN01`, `BN01`), numeradas por el servidor con el mismo bloqueo
+   transaccional que boletas y facturas, correlativo propio desde 1.
+3. Endpoint para emitirla, en `openapi.yaml`. Valida **todo** lo de la sección del contrato:
+   el tope acumulado, sobre qué se puede emitir, el cliente heredado, un solo comprobante por nota.
+4. XML de la nota con OpenUBL (`CreditNote`), firmado, con los importes **ya redondeados por
+   línea** como dejó E22. `validarTotalesXml` tiene que cubrirla igual que a la factura.
+5. Entra a la cola de emisión existente. No se construye una cola nueva.
+6. Los cinco casos de cálculo del contrato, como tests.
+
+#### Lo que NO entra
+
+- La app. Ninguna pantalla, ningún cambio en Flutter.
+- La **comunicación de baja**. `GeneradorXmlSunat.comunicacionBaja()` ya existe sin usar; cerrarla
+  es otro entregable. No la toques de paso.
+- Notas de **débito**. El enum del catálogo 09 es solo de crédito.
+- Los motivos del catálogo 09 fuera de los seis del contrato.
+
+#### El punto que decide el diseño, y se decide midiendo
+
+Una nota sobre **boleta** la norma admite por los dos caminos (individual o resumen diario; contrato,
+art. 14.2). Se implementa **individual para las dos**, porque el camino individual hay que
+construirlo igual para las facturas y así hay un solo circuito.
+
+**Hay que probarlo contra el beta, no razonarlo.** Emitir una nota sobre una de las cinco boletas
+ya aceptadas y mirar qué contesta SUNAT:
+
+- CDR con `ResponseCode=0` → un solo camino, listo.
+- Rechazo → fallback: meterla en el resumen diario. OpenUBL lo soporta
+  (`Comprobante.comprobanteAfectado` en el paquete `sunat.resumen`), pero `GeneradorXmlSunat.resumen()`
+  hoy fija `tipoOperacion("1")` y `Catalog1_Invoice.BOLETA`, así que habría que abrirlos.
+
+Si sale el rechazo, **pará y reportá antes de construir el fallback**: cambia el alcance.
+
+#### Cómo se prueba
+
+```
+# JAVA_HOME en el 21 y Docker Desktop prendido, o los tests de integracion se OMITEN en silencio
+java -version
+cd backend && mvn -B clean verify
+```
+Mirar el número de `Skipped`. Un `BUILD SUCCESS` con tests omitidos no es un entregable verificado.
+
+Contra el beta: `SUNAT_EMISION_ADAPTER=sunat`, `SUNAT_CONSULTA_ENDPOINT` vacío (en el beta
+`getStatusCdr` no existe). Credenciales del beta, `MODDATOS/MODDATOS` — **no** las de producción:
+el beta no las valida y no hay nada que ganar.
+
+#### Criterios de aceptación
+
+- Los cinco casos del contrato pasan, con los importes exactos de la tabla.
+- Una nota que pasa el tope **no se numera** — el correlativo no se consume.
+- Una nota sobre una venta `RECHAZADA`, sobre una cotización o sobre otra nota: rechazada con
+  mensaje en español.
+- Una nota sobre una FACTURA que todavía no está `ACEPTADA`: rechazada.
+- Al menos una nota real aceptada por el beta, con su CDR firmado, y el número de comprobante
+  anotado en el reporte.
+- Romper a propósito la validación del tope y ver que algún test se cae. Si no se cae, el test
+  es decorativo.
+
+### E23 — resultado (Claude, directo, 18/12/2026)
+
+Rama `e23-notas-credito`. **Hecho.** Gate: `mvnw clean verify` → **83 tests, 0 fallas,
+4 omitidos** (los de beta, optativos por diseño; se corrieron aparte con `-Dsunat.beta=true`).
+
+#### El punto de arquitectura: resuelto midiendo, y salió que sí
+
+El brief mandaba preguntarle al beta si acepta una nota sobre **boleta** enviada
+individualmente, en vez de discutir la norma. Respuesta de SUNAT:
+
+```
+### nota FN01-1 sobre F001-6 (motivo 07) -> codigo=0  "La Nota de Credito numero FN01-1, ha sido aceptada"  cdr=1315 bytes
+### nota BN01-1 sobre B001-1 (motivo 07) -> codigo=0  "La Nota de Credito numero BN01-1, ha sido aceptada"  cdr=1313 bytes
+```
+
+**Un solo circuito para las dos.** No hace falta el fallback por resumen diario, y
+`GeneradorXmlSunat.resumen()` queda sin tocar.
+
+#### Dos bugs que ningún test habría encontrado sin recorrer el camino
+
+**1. OpenUBL informaba el motivo equivocado, y el XML validaba igual.**
+
+`xbuilder` 5.1.1 pone `comprobanteAfectadoTipo` (catálogo **01**) en
+`DiscrepancyResponse/ResponseCode`, donde SUNAT espera el motivo (catálogo **09**). Su
+plantilla `creditNote.xml` **nunca renderiza `tipoNota`**, aunque `TipoNotaCreditoRule` lo
+normalice. Comprobado con una sonda: con `tipoNota("07")` el XML sale con
+`<cbc:ResponseCode>01</cbc:ResponseCode>`.
+
+Es exactamente el patrón del centavo de E22 — la librería rellena un campo sola — con el
+agravante de que **`01` y `03` son motivos legales del catálogo 09**, así que SUNAT acepta
+el XML sin chistar. Toda nota sobre factura se habría informado como `01` (anulación de la
+operación) y toda nota sobre boleta como `03` (corrección de la descripción). Una devolución
+de dos planchas declarada como la anulación de la factura entera.
+
+Se corrige después de renderizar (`corregirMotivoDelCatalogo09`), y si la plantilla cambia de
+forma el método **revienta** en vez de dejar pasar un motivo equivocado. El test recorre los
+**seis** motivos a propósito: con el arreglo roto, el `01` pasa igual porque coincide con el
+código de factura. Un test de un solo motivo habría dado verde con el bug adentro.
+
+**2. El tope acumulado no aguantaba notas simultáneas.**
+
+El cerrojo era el del id de la nota, como en `crear`. Dos notas distintas sobre la misma
+factura toman cerrojos distintos, las dos leen lo acreditado antes de que la otra inserte, y
+las dos pasan. El `for update` de la serie no alcanza: serializa el numerado, que pasa
+**después** de validar el tope.
+
+Medido rompiendo el arreglo: seis notas de `400.00` acreditaron **`2400.00` sobre una factura
+de `1760.00`**. Se agrega un segundo cerrojo sobre el documento modificado, en orden fijo
+para que no haya abrazo mortal.
+
+#### Lo que quedó fuera, y por qué
+
+- **La representación impresa de la nota.** Saldría rotulada "BOLETA DE VENTA ELECTRÓNICA" y
+  con tipo `03` en el QR, y sin el documento modificado que el Anexo N.º 3 exige en la
+  impresa. Un PDF mal rotulado es peor que ninguno: el cliente se va con un papel que dice
+  una cosa y un XML que dice otra. `/ventas/{id}/pdf` responde **422** para las notas, con
+  test. **Es lo primero que falta.**
+- **La app.** Como decía el brief.
+- **La comunicación de baja.** Sigue a medias (`comunicacionBaja()` sin llamador,
+  `/ventas/{id}/anular` como stub que siempre devuelve 422). No se tocó.
+- **Notas de débito.**
+
+#### Decisiones propias
+
+- **Las notas van en `venta`, no en una tabla aparte.** Comparten ítems, numeración, cola y
+  máquina de estados; el enum de `tipo` ya mezclaba `COTIZACION` (no fiscal) con los
+  comprobantes. Está anotado en el contrato.
+- **`ReglaNegocioException` → 422** para las reglas del dominio, como declara el OpenAPI.
+  **No** se unificó con `FACTURA_REQUIERE_RUC` y las demás validaciones de E4, que siguen
+  devolviendo **400** por `IllegalArgumentException`: la app de E9c ya depende de ese código
+  y cambiarlo la rompe. Queda la inconsistencia, a propósito y anotada.
+- **Las validaciones van también como `CHECK` en la base**, no solo en Java: los tres campos
+  obligatorios en los tipos `NOTA_CREDITO_*` y prohibidos en el resto, los seis motivos del
+  catálogo 09, y que una nota no se modifique a sí misma. Un script, una restauración o una
+  migración futura no tienen que poder escribir una nota inválida. Con tests que lo prueban.
+
+#### Revisión del arquitecto y auditoría de Codex
+
+Gate final: **92 tests, 0 fallas, 4 omitidos** (los de beta, optativos).
+
+**Codex** (auditoría en frío, otro modelo) reprodujo las tres mutaciones de forma
+independiente, con los mismos mensajes: `(a)` 2 tests, `expected: <02> but was: <01>`;
+`(b)` 1 test, `Se acreditaron 2400.00 sobre una factura de 1760.00`; `(c)` 3 tests. Worktree
+limpio. Los tests no son decorativos. Le costó tres intentos y el motivo está en
+`docs/agentes/evaluacion.md`: el encargo amplio no funcionó, el angosto sí.
+
+**La revisión del arquitecto encontró tres cosas más**, todas con el gate ya en verde:
+
+1. **`]]>` en el motivo dejaba el comprobante trabado en silencio.** Cierra el CDATA del
+   `cbc:Description` y el XML sale malformado — pero falla en el **worker**, no en el request:
+   la nota se creaba, se numeraba, devolvía 201, y después `prepararDocumentos()` logueaba y
+   seguía de largo. Sin documento de emisión, reintentándose para siempre, sin llegar a SUNAT
+   y sin avisarle a nadie. El modo de falla de E20. Ahora se valida en el borde de la API.
+   Lo demás aguanta: acentos, comillas, `&` y texto que parece XML viajan bien, y la
+   corrección del catálogo 09 le pega igual al elemento correcto (comprobado con una sonda).
+2. **Un motivo de más de 250 caracteres devolvía 409 "El dato ya está registrado"**, porque
+   pegaba contra el `VARCHAR(250)`. Para un campo largo eso es mentira. Ahora es 400.
+3. **Faltaban el caso vecino y el formato de cable.** El caso vecino es el discriminador de la
+   ola 3: el **mismo** total repartido en otra cantidad de ítems. Y no da lo mismo —
+   `4×155+6×190` da `1491.52/268.48` y `10×176` da `1491.53/268.47`— así que si diera
+   `1491.52` el código estaría reconociendo el total. El formato de cable: todos los tests
+   llamaban al service directo, ninguno probaba que `motivo_codigo` llegue en snake_case;
+   `NotaCreditoHttpTest` pega por HTTP y fija 201 / 200 / 422 / 404 / 400.
+
+Las seis categorías del encargo quedaron: **dinero** sin `float`/`double` en ruta de dinero
+(los 20 de `VentaPdfService` son coordenadas de PDFBox y son de E7a); **atajos por valor
+esperado** ninguno (los aciertos de `grep` son comentarios); **el workaround de OpenUBL**
+resistió todo menos `]]>`, ya arreglado; **el tope** aguanta encadenado y simultáneo;
+**contrato** conforme, ahora probado por HTTP; **reglas duras** solo `backend/` y `docs/`, sin
+secretos ni tests suprimidos.
+
+#### Dudas sobre el contrato
+
+Ninguna. Lo que estaba abierto (el camino de la nota de boleta) lo resolvió el beta.
+
+#### Trampa del entorno encontrada
+
+`mvn` **no está en el PATH** de esta máquina: hay que usar `backend\mvnw.cmd`. Y
+`Set-Content -Encoding utf8` de PowerShell le mete BOM a los `.java` y rompe la compilación;
+para editar fuentes desde la consola, usar Python o las herramientas de edición.

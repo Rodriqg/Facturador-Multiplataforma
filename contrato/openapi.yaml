@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Facturador Vidriería API
-  version: 0.2.2
+  version: 0.3.0
   description: |
     Contrato entre `backend/` (Spring Boot) y `app/` (Flutter).
     Reglas de negocio y cálculo: ver `contrato/modelo-datos.md`.
@@ -335,6 +335,45 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '422': { $ref: '#/components/responses/ReglaNegocio' }
 
+  /ventas/{id}/nota-credito:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [ventas]
+      summary: Emite una nota de crédito que modifica este comprobante
+      description: |
+        `{id}` es el comprobante **que se modifica**, no la nota. El servidor crea un comprobante
+        nuevo: serie propia (`FN01` si modifica una FACTURA, `BN01` si modifica una BOLETA),
+        correlativo propio, y entra a la misma cola de envío. El original no se toca.
+
+        Los totales que mande la app se ignoran: los recalcula el servidor con las reglas de
+        `modelo-datos.md`, sección "Notas de crédito". Los `items` son los que se acreditan;
+        en los motivos de alcance parcial (`07`, `09`) van **la diferencia**, no el importe nuevo.
+
+        Rechaza con 422 si el documento no admite nota (cotización, otra nota, `RECHAZADA`,
+        o una FACTURA que todavía no está `ACEPTADA`) o si el total acumulado de las notas
+        superaría al del documento modificado.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotaCreditoNueva' }
+      responses:
+        '201':
+          description: Nota registrada, numerada y encolada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '200':
+          description: Ya existía con el mismo id y contenido (reintento de la app)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venta' }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/ReglaNegocio' }
+
   /ventas/{id}/pdf:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -439,7 +478,13 @@ components:
       enum: [CLIENTE, EMISOR]
     TipoVenta:
       type: string
-      enum: [COTIZACION, BOLETA, FACTURA]
+      enum: [COTIZACION, BOLETA, FACTURA, NOTA_CREDITO_BOLETA, NOTA_CREDITO_FACTURA]
+    MotivoNotaCredito:
+      type: string
+      description: |
+        Catálogo 09 (Anexo N.º 8). Solo los seis que aplican a la tienda.
+        Alcance total: 01, 02, 03, 06. Alcance parcial: 07, 09.
+      enum: ['01', '02', '03', '06', '07', '09']
     EstadoVenta:
       type: string
       enum: [COTIZACION, PENDIENTE, NUMERADA, ENVIADA, ACEPTADA, OBSERVADA, RECHAZADA, ANULADA]
@@ -598,6 +643,22 @@ components:
         observacion: { type: [string, 'null'], maxLength: 250 }
         creado_offline_en: { type: [string, 'null'], format: date-time, description: 'Cuándo se armó en el celular si fue sin señal' }
 
+    NotaCreditoNueva:
+      type: object
+      required: [id, motivo_codigo, motivo_descripcion, items]
+      description: |
+        El cliente no se manda: la nota hereda el del documento modificado, siempre.
+        El tipo tampoco: lo deduce el servidor de lo que modifica.
+      properties:
+        id: { type: string, format: uuid, description: 'Lo genera la app, como en VentaNueva' }
+        motivo_codigo: { $ref: '#/components/schemas/MotivoNotaCredito' }
+        motivo_descripcion: { type: string, minLength: 1, maxLength: 250, description: 'Campo 10 del Anexo N.º 3: texto libre, no puede ir vacío' }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/VentaItemNuevo' }
+        observacion: { type: [string, 'null'], maxLength: 250 }
+
     RespuestaSunat:
       type: object
       properties:
@@ -636,6 +697,9 @@ components:
         observacion: { type: [string, 'null'], description: 'En FACTURA incluye "CTA. DETRACC: ..." si el emisor la tiene configurada' }
         sunat: { oneOf: [ { $ref: '#/components/schemas/RespuestaSunat' }, { type: 'null' } ] }
         origen_cotizacion_id: { type: [string, 'null'], format: uuid }
+        documento_modificado_id: { type: [string, 'null'], format: uuid, description: 'Solo en los tipos NOTA_CREDITO_*: la venta que esta nota corrige' }
+        motivo_codigo: { oneOf: [ { $ref: '#/components/schemas/MotivoNotaCredito' }, { type: 'null' } ] }
+        motivo_descripcion: { type: [string, 'null'], maxLength: 250 }
         creado_en: { type: string, format: date-time }
         actualizado_en: { type: string, format: date-time }
     PaginaVentas:

@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.transaction.annotation.Transactional;
 import pe.vidrieria.facturador.comun.ConflictoException;
+import pe.vidrieria.facturador.comun.ReglaNegocioException;
 import pe.vidrieria.facturador.cliente.TipoDocumento;
 
 @Service
@@ -59,6 +60,128 @@ public class VentaService {
         if (v.cuotas()!=null) for(var q:v.cuotas()) jdbc.update("insert into cuota(venta_id,numero,monto,fecha_vencimiento) values(?,?,?,?)",v.id(),q.numero(),q.monto(),q.fechaVencimiento());
         var registrada=obtener(v.id());registrada.put("_creado",true);return registrada;
     }
+    /// Emite una nota de crédito sobre `documentoModificadoId`. Crea un comprobante
+    /// **nuevo** (serie y correlativo propios, cola de envío propia); el original no se
+    /// toca. Contrato: `modelo-datos.md` v0.4.0, sección "Notas de crédito".
+    ///
+    /// El orden importa: **todo se valida antes de numerar**. Si el tope se pasa, el
+    /// correlativo de la serie no se consume. Con la validación después, el rollback de
+    /// la transacción también lo devolvería, pero dejarlo explícito hace que el test lo
+    /// pueda comprobar leyendo `serie.ultimo_correlativo` sin depender del rollback.
+    @Transactional
+    public Map<String,Object> crearNotaCredito(UUID documentoModificadoId, NotaCreditoNueva nota) {
+        if (nota == null || nota.id() == null) throw new IllegalArgumentException("La nota de crédito necesita un id");
+        if (nota.items() == null || nota.items().isEmpty()) throw new IllegalArgumentException("La nota de crédito debe tener al menos un ítem");
+        if (!NotaCreditoNueva.MOTIVOS.contains(nota.motivoCodigo()))
+            throw new IllegalArgumentException("Motivo fuera del catálogo 09 implementado: " + nota.motivoCodigo());
+        if (nota.motivoDescripcion() == null || nota.motivoDescripcion().isBlank())
+            throw new IllegalArgumentException("La nota de crédito necesita el motivo que sustenta su emisión");
+        // El motivo es el único texto libre que termina adentro del XML, así que se valida acá
+        // y no más adelante. Dos razones concretas:
+        //
+        // 1. `]]>` CIERRA EL CDATA del `cbc:Description` y el XML sale malformado. Y no falla
+        //    en el request: falla en el worker, que loguea y sigue. La nota queda numerada,
+        //    sin documento de emisión, reintentándose cada vuelta para siempre y sin llegar
+        //    nunca a SUNAT. Es el modo de falla de E20: un comprobante trabado en silencio con
+        //    el plazo legal corriendo. Comprobado con una sonda contra `notaCredito`.
+        // 2. Pasados los 250 caracteres pega contra el VARCHAR(250) y sale como
+        //    DataIntegrityViolationException, o sea **409 "El dato ya está registrado"**, que
+        //    para un campo largo es directamente mentira.
+        //
+        // Lo demás aguanta: acentos, comillas, `&` y hasta texto que parece XML viajan bien
+        // dentro del CDATA, y la corrección del catálogo 09 le pega igual al elemento correcto.
+        String motivo = nota.motivoDescripcion().trim();
+        if (motivo.length() > 250)
+            throw new IllegalArgumentException("El motivo no puede pasar de 250 caracteres; vinieron " + motivo.length());
+        if (motivo.contains("]]>"))
+            throw new IllegalArgumentException("El motivo no puede contener la secuencia ]]>");
+
+        // DOS cerrojos, y los dos hacen falta.
+        //
+        // El del id de la nota es el de `crear`: dos reintentos de la app con el mismo id no
+        // se pisan. El del DOCUMENTO MODIFICADO es el que protege el tope acumulado: sin él,
+        // dos notas distintas sobre la misma factura toman cerrojos distintos, las dos leen
+        // `acreditado` antes de que la otra inserte, las dos pasan la validación y entre las
+        // dos se pasan del total. El `for update` de la serie no alcanza: serializa el
+        // numerado, que pasa DESPUÉS de validar el tope.
+        //
+        // Se toman en orden fijo (nota, documento) en los dos caminos posibles, así que no
+        // hay forma de armar un abrazo mortal entre dos emisiones simultáneas.
+        jdbc.query("select pg_advisory_xact_lock(hashtext(?))", rs -> { }, nota.id().toString());
+        jdbc.query("select pg_advisory_xact_lock(hashtext(?))", rs -> { }, "nota-sobre-" + documentoModificadoId);
+
+        var modificado = jdbc.query("select tipo,estado,total,cliente_id,serie,correlativo,usar_direccion from venta where id=?",
+                (rs,n) -> Map.of("tipo",rs.getString(1),"estado",rs.getString(2),"total",rs.getBigDecimal(3),
+                        "cliente_id",rs.getObject(4,UUID.class),"serie",rs.getString(5)==null?"":rs.getString(5),
+                        "correlativo",rs.getObject(6)==null?0:((Number)rs.getObject(6)).intValue(),
+                        "usar_direccion",rs.getString(7)==null?"CLIENTE":rs.getString(7)), documentoModificadoId);
+        if (modificado.isEmpty()) throw new NoSuchElementException("No se encontró el comprobante que se quiere corregir");
+        var doc = modificado.getFirst();
+        String tipoModificado = (String)doc.get("tipo");
+        String estadoModificado = (String)doc.get("estado");
+
+        if (!List.of("BOLETA","FACTURA").contains(tipoModificado))
+            throw new ReglaNegocioException("Solo se puede emitir una nota de crédito sobre una boleta o una factura, no sobre " + tipoModificado);
+        // Art. 22.1: sobre una factura, exige CDR aceptada. Sobre una boleta no hay esa
+        // exigencia, pero tiene que estar numerada (si está en PENDIENTE todavía no existe
+        // para SUNAT) y no puede estar rechazada: esa se reemplaza con un comprobante
+        // nuevo, no se corrige.
+        if ("FACTURA".equals(tipoModificado) && !"ACEPTADA".equals(estadoModificado))
+            throw new ReglaNegocioException("La factura tiene que estar ACEPTADA por SUNAT para corregirla con una nota de crédito; está " + estadoModificado);
+        if ("BOLETA".equals(tipoModificado) && !List.of("NUMERADA","ENVIADA","ACEPTADA","OBSERVADA").contains(estadoModificado))
+            throw new ReglaNegocioException("La boleta está " + estadoModificado + " y no admite una nota de crédito");
+
+        String tipoNota = "FACTURA".equals(tipoModificado) ? "NOTA_CREDITO_FACTURA" : "NOTA_CREDITO_BOLETA";
+        UUID clienteHeredado = (UUID)doc.get("cliente_id");
+
+        var sinteticaParaCalcular = new VentaNueva(nota.id(), tipoNota, clienteHeredado, "CONTADO",
+                nota.items(), List.of(), (String)doc.get("usar_direccion"), nota.observacion());
+        String hash = hash(sinteticaParaCalcular);
+        var existente = jdbc.query("select contenido_hash from venta where id=?", (rs,n) -> rs.getString(1), nota.id());
+        if (!existente.isEmpty()) {
+            if (!existente.getFirst().equals(hash))
+                throw new ConflictoException("El id de la nota de crédito ya existe con otro contenido");
+            var yaEstaba = obtener(nota.id()); yaEstaba.put("_creado", false); return yaEstaba;
+        }
+
+        Map<String,Object> previa = calcular(sinteticaParaCalcular, true);
+        var total = decimal(previa.get("total"));
+        if (total.signum() <= 0) throw new IllegalArgumentException("El total de la nota de crédito debe ser mayor que cero");
+
+        // El tope es ACUMULADO: no alcanza con que esta nota no supere al original, tienen
+        // que no superarlo todas juntas. Si no, dos notas de 1000 sobre una factura de 1760
+        // pasan de a una y devuelven 240 de más.
+        var acreditado = jdbc.queryForObject(
+                "select coalesce(sum(total),0) from venta where documento_modificado_id=? and estado<>'RECHAZADA'",
+                java.math.BigDecimal.class, documentoModificadoId);
+        var totalModificado = (java.math.BigDecimal)doc.get("total");
+        if (acreditado.add(total).compareTo(totalModificado) > 0)
+            throw new ReglaNegocioException("La nota excede lo que queda por acreditar del comprobante: ya se acreditaron "
+                    + acreditado.toPlainString() + " de " + totalModificado.toPlainString()
+                    + " y esta nota suma " + total.toPlainString());
+
+        // Recién acá se numera: todo lo de arriba ya pasó.
+        var s = jdbc.queryForMap("select serie, ultimo_correlativo from serie where tipo_comprobante=? for update", tipoNota);
+        String serie = (String)s.get("serie");
+        int correlativo = ((Number)s.get("ultimo_correlativo")).intValue() + 1;
+        jdbc.update("update serie set ultimo_correlativo=? where serie=?", correlativo, serie);
+
+        OffsetDateTime ahora = OffsetDateTime.now();
+        jdbc.update("insert into venta(id,tipo,estado,serie,correlativo,cliente_id,fecha_emision,forma_pago,usar_direccion," +
+                "op_gravada,igv,total,observacion,documento_modificado_id,motivo_codigo,motivo_descripcion,contenido_hash,creado_en,actualizado_en) " +
+                "values(?,?,'NUMERADA',?,?,?,?,'CONTADO',?,?,?,?,?,?,?,?,?,?,?)",
+                nota.id(), tipoNota, serie, correlativo, clienteHeredado, LocalDate.now(), doc.get("usar_direccion"),
+                decimal(previa.get("op_gravada")), decimal(previa.get("igv")), total, nota.observacion(),
+                documentoModificadoId, nota.motivoCodigo(), motivo, hash, ahora, ahora);
+        @SuppressWarnings("unchecked") List<Map<String,Object>> items=(List<Map<String,Object>>)previa.get("items");
+        for (int i=0;i<nota.items().size();i++) {
+            var in=nota.items().get(i); var it=items.get(i);
+            jdbc.update("insert into venta_item(venta_id,producto_id,descripcion,unidad_sunat,ancho_cm,alto_cm,cantidad,modo_precio,precio_unitario_con_igv,valor_unitario,importe_con_igv,valor_venta,igv) values(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    nota.id(),in.productoId(),in.descripcion(),in.unidadSunat()==null?"UNIDAD":in.unidadSunat(),in.anchoCm(),in.altoCm(),in.cantidad(),in.modoPrecio(),decimal(it.get("precio_unitario_con_igv")),decimal(it.get("valor_unitario")),decimal(it.get("importe_con_igv")),decimal(it.get("valor_venta")),decimal(it.get("igv")));
+        }
+        var registrada=obtener(nota.id()); registrada.put("_creado",true); return registrada;
+    }
+
     private String hash(VentaNueva v) {
         try { byte[] b=java.security.MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(v)); return java.util.HexFormat.of().formatHex(b); }
         catch(Exception e) { throw new IllegalStateException("No se pudo verificar el contenido de la venta",e); }
@@ -98,7 +221,8 @@ public class VentaService {
             m.put("id",rs.getObject("id"));m.put("tipo",rs.getString("tipo"));m.put("estado",rs.getString("estado"));
             m.put("serie",rs.getString("serie"));m.put("correlativo",rs.getObject("correlativo"));m.put("cliente_id",rs.getObject("cliente_id"));
             m.put("fecha_emision",rs.getDate("fecha_emision")==null?null:rs.getDate("fecha_emision").toLocalDate());m.put("forma_pago",rs.getString("forma_pago"));
-            m.put("op_gravada",rs.getBigDecimal("op_gravada").toPlainString());m.put("igv",rs.getBigDecimal("igv").toPlainString());m.put("total",rs.getBigDecimal("total").toPlainString());m.put("observacion",rs.getString("observacion"));return m;
+            m.put("op_gravada",rs.getBigDecimal("op_gravada").toPlainString());m.put("igv",rs.getBigDecimal("igv").toPlainString());m.put("total",rs.getBigDecimal("total").toPlainString());m.put("observacion",rs.getString("observacion"));
+            m.put("documento_modificado_id",rs.getObject("documento_modificado_id"));m.put("motivo_codigo",rs.getString("motivo_codigo"));m.put("motivo_descripcion",rs.getString("motivo_descripcion"));return m;
         },id);
         if(rows.isEmpty()) throw new NoSuchElementException("No se encontró la venta");
         Map<String,Object> venta=rows.getFirst(); Object clienteId=venta.remove("cliente_id");
