@@ -45,7 +45,7 @@ class NotaCreditoHttpTest {
         jdbc.execute("TRUNCATE venta_item,cuota,venta,cliente RESTART IDENTITY CASCADE");
         jdbc.update("update serie set ultimo_correlativo=0");
         cliente=UUID.randomUUID();
-        jdbc.update("insert into cliente(id,tipo_documento,numero_documento,nombre,frecuente,activo,creado_en,actualizado_en) values(?,'RUC','20111111111','Empresa Cliente',false,true,now(),now())",cliente);
+        jdbc.update("insert into cliente(id,tipo_documento,numero_documento,nombre,frecuente,activo,creado_en,actualizado_en) values(?,'RUC','20557912879','Empresa Cliente',false,true,now(),now())",cliente);
         factura=UUID.randomUUID();
         service.crear(new VentaNueva(factura,"FACTURA",cliente,"CONTADO",
                 java.util.List.of(new VentaNueva.ItemNuevo(null,"Vidrio","UNIDAD",null,null,
@@ -77,7 +77,7 @@ class NotaCreditoHttpTest {
                 .andExpect(jsonPath("$.motivo_codigo").value("07"))
                 .andExpect(jsonPath("$.motivo_descripcion").value("Devolucion de una plancha"))
                 // el cliente se hereda, no se manda
-                .andExpect(jsonPath("$.cliente.numero_documento").value("20111111111"));
+                .andExpect(jsonPath("$.cliente.numero_documento").value("20557912879"));
     }
 
     @Test void reenviarElMismoCuerpoDevuelve200YNoOtroCorrelativo() throws Exception {

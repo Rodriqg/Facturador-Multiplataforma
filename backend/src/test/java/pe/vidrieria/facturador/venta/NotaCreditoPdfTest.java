@@ -46,7 +46,7 @@ class NotaCreditoPdfTest {
         jdbc.execute("TRUNCATE emision_documento,resumen_diario_venta,resumen_diario,venta_item,cuota,venta,cliente CASCADE");
         jdbc.update("update serie set ultimo_correlativo=0");
         UUID conRuc=UUID.randomUUID(), sinRuc=UUID.randomUUID();
-        jdbc.update("insert into cliente(id,tipo_documento,numero_documento,nombre,direccion,frecuente,activo,creado_en,actualizado_en) values(?,'RUC','20111111111','Constructora Cliente SAC','Av. Siempre Viva 123',false,true,now(),now())",conRuc);
+        jdbc.update("insert into cliente(id,tipo_documento,numero_documento,nombre,direccion,frecuente,activo,creado_en,actualizado_en) values(?,'RUC','20557912879','Constructora Cliente SAC','Av. Siempre Viva 123',false,true,now(),now())",conRuc);
         jdbc.update("insert into cliente(id,tipo_documento,numero_documento,nombre,frecuente,activo,creado_en,actualizado_en) values(?,'DNI','12345678','Juana Perez',false,true,now(),now())",sinRuc);
         factura=crear("FACTURA",conRuc); boleta=crear("BOLETA",sinRuc);
     }
@@ -94,7 +94,7 @@ class NotaCreditoPdfTest {
     @Test void elQrLlevaElTipo07YNoElDelComprobanteModificado() {
         var r=new VentaPdfService.Representacion("NOTA_CREDITO_FACTURA","FN01",1,
                 java.time.LocalDate.of(2026,12,19),new BigDecimal("131.36"),new BigDecimal("23.64"),
-                new BigDecimal("155.00"),null,"RUC","20111111111","Cliente","Lima",
+                new BigDecimal("155.00"),null,"RUC","20557912879","Cliente","Lima",
                 "F001-00000001","FACTURA","07","Devolucion");
         assertEquals("07",pe.vidrieria.facturador.comun.Catalogo01.codigo(r.tipo()));
         assertEquals("NOTA DE CRÉDITO ELECTRÓNICA",pe.vidrieria.facturador.comun.Catalogo01.denominacion(r.tipo()));

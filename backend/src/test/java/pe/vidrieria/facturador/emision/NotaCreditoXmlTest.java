@@ -113,7 +113,7 @@ class NotaCreditoXmlTest {
 
     private static GeneradorXmlSunat.NotaCredito sobreFactura(String motivo, List<GeneradorXmlSunat.Item> items) {
         return new GeneradorXmlSunat.NotaCredito("20123456789", "Vidriería Demo", "FN01", 1,
-                LocalDate.of(2026, 12, 18), "RUC", "20111111111", "Cliente Demo",
+                LocalDate.of(2026, 12, 18), "RUC", "20557912879", "Cliente Demo",
                 "F001-6", "01", motivo, "Motivo de prueba", items);
     }
 

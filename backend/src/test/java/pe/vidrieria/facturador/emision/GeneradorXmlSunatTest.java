@@ -26,7 +26,7 @@ class GeneradorXmlSunatTest {
 
     private String unitCodeDe(String unidadDelContrato) throws Exception {
         var doc = generador.factura(new GeneradorXmlSunat.Factura("20123456789", "Vidriería Demo", "F001", 42,
-                LocalDate.of(2026, 12, 12), "RUC", "20111111111", "Cliente Demo", List.of(
+                LocalDate.of(2026, 12, 12), "RUC", "20557912879", "Cliente Demo", List.of(
                 new GeneradorXmlSunat.Item("Vidrio cortado", unidadDelContrato, new BigDecimal("1"),
                         new BigDecimal("93.220000"), new BigDecimal("93.22"), new BigDecimal("16.78"),
                         new BigDecimal("110.00")))));
@@ -37,7 +37,7 @@ class GeneradorXmlSunatTest {
 
     @Test void facturaXmlMantieneCodigoNumeroUnidadYTotales() throws Exception {
         var doc = generador.factura(new GeneradorXmlSunat.Factura("20123456789", "Vidriería Demo", "F001", 42,
-                LocalDate.of(2026, 12, 12), "RUC", "20111111111", "Cliente Demo", List.of(
+                LocalDate.of(2026, 12, 12), "RUC", "20557912879", "Cliente Demo", List.of(
                 new GeneradorXmlSunat.Item("Vidrio cortado", "UNIDAD", new BigDecimal("1"), new BigDecimal("93.220000"),
                         new BigDecimal("93.22"), new BigDecimal("16.78"), new BigDecimal("110.00")),
                 new GeneradorXmlSunat.Item("Accesorio", "UNIDAD", new BigDecimal("1"), new BigDecimal("11.016667"),
@@ -57,7 +57,7 @@ class GeneradorXmlSunatTest {
     /// backend, porque el XML tiene que coincidir con el comprobante que el cliente ya tiene.
     @Test void elXmlLlevaLosImportesYaRedondeadosPorLineaYLasLineasSumanElTotal() throws Exception {
         var doc = generador.factura(new GeneradorXmlSunat.Factura("20123456789", "Vidriería Demo", "F001", 6,
-                LocalDate.of(2026, 12, 18), "RUC", "20111111111", "Cliente Demo", List.of(
+                LocalDate.of(2026, 12, 18), "RUC", "20557912879", "Cliente Demo", List.of(
                 new GeneradorXmlSunat.Item("Vidrio incoloro de 6mm", "UNIDAD", new BigDecimal("5.0000"),
                         new BigDecimal("2.5423728814"), new BigDecimal("12.71"), new BigDecimal("2.29"), new BigDecimal("15.00")),
                 new GeneradorXmlSunat.Item("Vidrio incoloro de 3mm", "UNIDAD", new BigDecimal("10.0000"),
@@ -127,7 +127,7 @@ class GeneradorXmlSunatTest {
 
     @Test void totalesInconsistentesSeRechazanAlConstruirXmlFactura() {
         var factura = new GeneradorXmlSunat.Factura("20123456789", "Vidriería Demo", "F001", 9,
-                LocalDate.of(2026, 12, 12), "RUC", "20111111111", "Cliente Demo", List.of(
+                LocalDate.of(2026, 12, 12), "RUC", "20557912879", "Cliente Demo", List.of(
                 new GeneradorXmlSunat.Item("Vidrio", "UNIDAD", BigDecimal.ONE, new BigDecimal("10"),
                         new BigDecimal("10.00"), new BigDecimal("1.80"), new BigDecimal("12.00"))));
         assertThrows(IllegalArgumentException.class, () -> generador.factura(factura));
@@ -170,7 +170,7 @@ class GeneradorXmlSunatTest {
             assertEquals(0,proceso.waitFor(),new String(proceso.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
             var firma=new FirmadorXmlSunat(p12.toString(),"fixture-pass");
             byte[] xml=generador.factura(new GeneradorXmlSunat.Factura("20123456789","Vidriería Demo","F001",1,
-                    LocalDate.of(2026,12,12),"RUC","20111111111","Cliente Demo",List.of(new GeneradorXmlSunat.Item(
+                    LocalDate.of(2026,12,12),"RUC","20557912879","Cliente Demo",List.of(new GeneradorXmlSunat.Item(
                     "Vidrio","UNIDAD",BigDecimal.ONE,new BigDecimal("8.4745762712"),new BigDecimal("8.47"),new BigDecimal("1.53"),new BigDecimal("10.00")))));
             byte[] firmado=firma.firmar(xml);
             DocumentBuilderFactory factory=DocumentBuilderFactory.newInstance(); factory.setNamespaceAware(true);

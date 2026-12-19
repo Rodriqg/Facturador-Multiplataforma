@@ -91,13 +91,13 @@ class VentaPdfIntegracionTest {
     /// emite hoy: "Señor(es)" para una persona, "Razón social" para una
     /// empresa. Antes era siempre "Cliente", para las dos.
     @Test void elNombreDelAdquirenteSeEtiquetaSegunSuDocumento() throws Exception {
-        jdbc.update("update cliente set tipo_documento='RUC', numero_documento='20111111111', nombre='Comercial Los Andes S.A.C.'");
+        jdbc.update("update cliente set tipo_documento='RUC', numero_documento='20557912879', nombre='Comercial Los Andes S.A.C.'");
         byte[] pdf=mvc.perform(get("/api/v1/ventas/{id}/pdf",numerada).param("formato","A4").accept(MediaType.APPLICATION_PDF))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         try(var document=Loader.loadPDF(pdf)) {
             String texto=new PDFTextStripper().getText(document).replaceAll("\\s+"," ");
             assertTrue(texto.contains("Razón social: Comercial Los Andes S.A.C."),texto);
-            assertTrue(texto.contains("RUC: 20111111111"),texto);
+            assertTrue(texto.contains("RUC: 20557912879"),texto);
         }
     }
 

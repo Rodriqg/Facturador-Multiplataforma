@@ -39,7 +39,7 @@ class NotaCreditoReglasTest {
         jdbc.execute("TRUNCATE venta_item,cuota,venta,cliente RESTART IDENTITY CASCADE");
         jdbc.update("update serie set ultimo_correlativo=0");
         conRuc=UUID.randomUUID(); conDni=UUID.randomUUID();
-        jdbc.update("insert into cliente(id,tipo_documento,numero_documento,nombre,frecuente,activo,creado_en,actualizado_en) values(?,'RUC','20111111111','Empresa Cliente',false,true,now(),now())",conRuc);
+        jdbc.update("insert into cliente(id,tipo_documento,numero_documento,nombre,frecuente,activo,creado_en,actualizado_en) values(?,'RUC','20557912879','Empresa Cliente',false,true,now(),now())",conRuc);
         jdbc.update("insert into cliente(id,tipo_documento,numero_documento,nombre,frecuente,activo,creado_en,actualizado_en) values(?,'DNI','12345678','Persona Cliente',false,true,now(),now())",conDni);
     }
 
@@ -235,7 +235,7 @@ class NotaCreditoReglasTest {
         UUID factura=facturaAceptada();
         var nota=service.crearNotaCredito(factura,nota("07",new BigDecimal("1"),new BigDecimal("380.00")));
         @SuppressWarnings("unchecked") var cliente=(java.util.Map<String,Object>)nota.get("cliente");
-        assertEquals("20111111111",cliente.get("numero_documento"));
+        assertEquals("20557912879",cliente.get("numero_documento"));
         assertEquals("RUC",cliente.get("tipo_documento"));
     }
 
