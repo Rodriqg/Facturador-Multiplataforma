@@ -1586,3 +1586,79 @@ sin cuenta de por medio—, pero queda anotado como no medido.
 - `SUNAT_CONSULTA_ENDPOINT` para producción y el usuario SOL con permiso de consulta.
 - El reenvío de un documento que no se puede consultar: medido que no duplica en el beta, no
   en producción. No se tocó.
+
+---
+
+## Ola 12 — notas de crédito. Solo backend
+
+### E23 — notas de crédito, lado servidor — carpeta `backend/`
+
+Rama `e23-notas-credito`. **Solo `backend/`** y estos docs. Contrato: `modelo-datos.md` **v0.4.0**,
+sección "Notas de crédito" — leerla entera antes de escribir nada, incluida la advertencia del
+motivo `09`.
+
+Decidido con Rodrigo el 18/12/2026: **solo backend**, sin tocar la app. Series **`FN01`** (modifica
+factura) y **`BN01`** (modifica boleta).
+
+#### Alcance
+
+1. `tipo` de `venta` acepta `NOTA_CREDITO_BOLETA` y `NOTA_CREDITO_FACTURA`; tres campos nuevos
+   (`documento_modificado_id`, `motivo_codigo`, `motivo_descripcion`) obligatorios en esos dos
+   tipos y prohibidos en el resto. Migración de base.
+2. Dos filas nuevas en `serie` (`FN01`, `BN01`), numeradas por el servidor con el mismo bloqueo
+   transaccional que boletas y facturas, correlativo propio desde 1.
+3. Endpoint para emitirla, en `openapi.yaml`. Valida **todo** lo de la sección del contrato:
+   el tope acumulado, sobre qué se puede emitir, el cliente heredado, un solo comprobante por nota.
+4. XML de la nota con OpenUBL (`CreditNote`), firmado, con los importes **ya redondeados por
+   línea** como dejó E22. `validarTotalesXml` tiene que cubrirla igual que a la factura.
+5. Entra a la cola de emisión existente. No se construye una cola nueva.
+6. Los cinco casos de cálculo del contrato, como tests.
+
+#### Lo que NO entra
+
+- La app. Ninguna pantalla, ningún cambio en Flutter.
+- La **comunicación de baja**. `GeneradorXmlSunat.comunicacionBaja()` ya existe sin usar; cerrarla
+  es otro entregable. No la toques de paso.
+- Notas de **débito**. El enum del catálogo 09 es solo de crédito.
+- Los motivos del catálogo 09 fuera de los seis del contrato.
+
+#### El punto que decide el diseño, y se decide midiendo
+
+Una nota sobre **boleta** la norma admite por los dos caminos (individual o resumen diario; contrato,
+art. 14.2). Se implementa **individual para las dos**, porque el camino individual hay que
+construirlo igual para las facturas y así hay un solo circuito.
+
+**Hay que probarlo contra el beta, no razonarlo.** Emitir una nota sobre una de las cinco boletas
+ya aceptadas y mirar qué contesta SUNAT:
+
+- CDR con `ResponseCode=0` → un solo camino, listo.
+- Rechazo → fallback: meterla en el resumen diario. OpenUBL lo soporta
+  (`Comprobante.comprobanteAfectado` en el paquete `sunat.resumen`), pero `GeneradorXmlSunat.resumen()`
+  hoy fija `tipoOperacion("1")` y `Catalog1_Invoice.BOLETA`, así que habría que abrirlos.
+
+Si sale el rechazo, **pará y reportá antes de construir el fallback**: cambia el alcance.
+
+#### Cómo se prueba
+
+```
+# JAVA_HOME en el 21 y Docker Desktop prendido, o los tests de integracion se OMITEN en silencio
+java -version
+cd backend && mvn -B clean verify
+```
+Mirar el número de `Skipped`. Un `BUILD SUCCESS` con tests omitidos no es un entregable verificado.
+
+Contra el beta: `SUNAT_EMISION_ADAPTER=sunat`, `SUNAT_CONSULTA_ENDPOINT` vacío (en el beta
+`getStatusCdr` no existe). Credenciales del beta, `MODDATOS/MODDATOS` — **no** las de producción:
+el beta no las valida y no hay nada que ganar.
+
+#### Criterios de aceptación
+
+- Los cinco casos del contrato pasan, con los importes exactos de la tabla.
+- Una nota que pasa el tope **no se numera** — el correlativo no se consume.
+- Una nota sobre una venta `RECHAZADA`, sobre una cotización o sobre otra nota: rechazada con
+  mensaje en español.
+- Una nota sobre una FACTURA que todavía no está `ACEPTADA`: rechazada.
+- Al menos una nota real aceptada por el beta, con su CDR firmado, y el número de comprobante
+  anotado en el reporte.
+- Romper a propósito la validación del tope y ver que algún test se cae. Si no se cae, el test
+  es decorativo.

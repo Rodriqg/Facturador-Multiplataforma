@@ -1,7 +1,7 @@
 # Estado del proyecto
 
 Dónde quedó todo, para que una sesión nueva arranque sin releer el historial.
-**Última actualización: 2026-12-18**, al cerrar E20, E21 y E22.
+**Última actualización: 2026-12-18**, al cerrar E20-E22 y dejar el contrato y el brief de E23 listos.
 
 ## Continuamos acá
 
@@ -19,9 +19,12 @@ La tienda **ya tiene su Certificado Digital Tributario** y su clave ya está car
 no tiene arreglo posible**. En una tienda real eso pasa en las primeras semanas, y tiene que
 estar listo **antes** de la primera emisión real, no después.
 
-El contrato todavía las declara "fuera de v0" (`contrato/modelo-datos.md`): hay que revertir
-esa decisión explícitamente y dejarlo anotado. Datos de SUNAT ya confirmados en fuente
-oficial (Anexo N.º 8, Catálogo 09, R.S. 193-2020):
+**Ya está hecho el lado del arquitecto**: contrato en **v0.4.0** con la sección "Notas de
+crédito" (la decisión de "fuera de v0" quedó revertida y anotada), y el brief de **E23** escrito
+en `docs/entregables.md`. Decidido con Rodrigo: **solo backend**, sin tocar la app, series
+**`FN01`** (modifica factura) y **`BN01`** (modifica boleta). Falta implementarlo.
+
+Datos de SUNAT confirmados en fuente oficial (Anexo N.º 8, Catálogo 09, R.S. 193-2020):
 
 | Código | Motivo |
 |--------|--------|
@@ -36,11 +39,21 @@ oficial (Anexo N.º 8, Catálogo 09, R.S. 193-2020):
 pago al crédito. El PDF oficial extrae con las columnas corridas dos filas: verificar contra
 dos fuentes antes de codificar.)
 
-Falta decidir una cosa de arquitectura, y **no está resuelta**: una nota de crédito sobre una
-**boleta** puede informarse por **resumen diario** o **individualmente**, y las fuentes no
-coinciden en los plazos (5 días en una página de SUNAT, 3 en otras para notas de factura).
-Hay que confirmarlo en la guía oficial del resumen diario antes de elegir el camino, porque
-cambia si se reusa el circuito del resumen o el del documento individual.
+**La pregunta de arquitectura quedó resuelta el 18/12.** Una nota sobre **boleta** admite
+**los dos caminos**: el art. 14.2 de la R.S. 000048-2026 habla de la nota "cuyo ejemplar se
+remitió a la SUNAT **o** cuya información se remitió mediante un resumen diario". Y los plazos
+son 3 días calendario para la nota de factura (art. 12.1.a) y 7 para la de boleta; el "5 días"
+de una página de SUNAT no está en el texto normativo.
+
+Como la nota de **factura** obliga a envío individual, ese camino hay que construirlo igual, así
+que **se implementa individual para las dos** y se prueba la de boleta contra el beta. Si el beta
+la rechaza, el fallback es el resumen diario. Se decide midiendo, no discutiendo la norma.
+
+**Ojo con la R.S. 000048-2026/SUNAT: entra en vigor el 1/1/2027** (postergada desde el 1/8/2026
+por la R.S. 000143-2026; verificado en los dos PDF oficiales). Para lo nuestro casi no cambia
+nada, pero trae una regla que sí: **una nota modifica un solo comprobante**. El contrato ya la
+incorpora. Lo que dicen los blogs sobre esa resolución no coincide del todo con el texto:
+verificar contra el PDF.
 
 **No activar producción todavía.** La base tiene once ventas de prueba; si se activa, se
 emiten como comprobantes fiscales reales. El `.env` tiene los pasos en orden en el bloque
@@ -243,6 +256,56 @@ backend. F001-6 está `ACEPTADA` en el beta con CDR firmado por SUNAT y sin obse
 las seis facturas y las cinco boletas del beta están aceptadas. Detalle en
 `docs/entregables.md`, sección E22.
 
+## El usuario SOL (18/12/2026)
+
+La clave SOL sirve para **mandar**; el certificado, para **firmar**. Son dos cosas distintas y
+ambas hacen falta en SEE-Del Contribuyente.
+
+El adaptador manda **RUC + usuario pegados en un solo campo**
+(`SunatDirectoAdapter.java:39`: `username(ruc + usuario)`), así que en `SUNAT_SOL_USUARIO` va
+**solo el usuario**, sin el RUC adelante.
+
+Rodrigo creó un **usuario secundario** (nunca el principal: el principal declara impuestos y
+puede dar de baja el RUC) con estos permisos, de la rama **SEE-Del Contribuyente** — no la de
+SEE-SOL, que es para emitir desde el portal y no sirve para el web service:
+
+- **Servicio de Envío de Documentos Electrónicos por Servicio Web** — `SEND_BILL` y
+  `SEND_SUMMARY`. **Sin** la variante que agrega "Registro y Mantenimiento de Correo y
+  Certificados Digitales": esa deja cambiar el certificado de firma, y una credencial que vive
+  en un `.env` de un servidor expuesto no tiene por qué poder reemplazar la identidad con la
+  que firma la tienda.
+- **Consultar Envío de Comprobante de Pago Electrónicos** — `GET_STATUS_CDR`. Es lo que evita
+  duplicar comprobantes tras un timeout (error 1033).
+- **Consultar Envío de Resumen de Boletas de Venta Electrónica** — `GET_STATUS` del ticket del
+  resumen. Sin esto las boletas quedan "enviadas" sin saber si SUNAT las aceptó.
+- **Consultar Envío de Comunicación de Bajas** — todavía no lo usa nadie; marcado para cuando se
+  cierre la baja.
+- **Consultar Disponibilidad del Servidor** — diagnóstico, no lo llama nadie. Sirve para
+  distinguir "SUNAT caída" de "credencial mal".
+
+### Dos trampas de esto
+- **El beta NO valida credenciales reales.** Solo acepta `MODDATOS/MODDATOS`. Que FACTUSER
+  funcione solo se comprueba contra producción. Forma segura de hacerlo sin emitir nada:
+  llamar al servicio de **consulta** preguntando por un comprobante que no existe — si la
+  credencial está mal vuelve un fault de autenticación, si está bien vuelve "no existe".
+  **Sin hacer todavía.**
+- **Regenerar la clave SOL anula los usuarios secundarios.** El día que eso pase, la emisión se
+  corta hasta recrear el usuario y actualizar el `.env`.
+
+## Dónde se ven los comprobantes, que no es donde se veían antes
+
+Lo que la tienda emite hoy desde el portal se sigue viendo en SOL. Lo que emita la app **no
+aparece en esa misma lista**: son dos consultas separadas. La página oficial
+(`orientacion.sunat.gob.pe/06-servicio-web-de-consultas`) es explícita: "Las facturas y notas
+emitidas a través de portal se consultan en SOL", y la consulta del sistema del contribuyente
+es otra, la del servicio web que ya llama nuestro backend.
+
+Tres consecuencias: (1) el mes que cruce los dos sistemas hay que mirar las dos listas;
+(2) las series distinguen el origen de un vistazo (`E001`/`EB01` del portal, `F001`/`B001` de la
+app, `FN01`/`BN01` las notas); (3) **la lista de verdad pasa a ser la app**, y la prueba de que
+un comprobante fue aceptado es el **CDR firmado**, que ya se guarda. El portal deja de ser el
+libro mayor. La ruta de menú exacta en SOL no está confirmada en fuente oficial.
+
 ## El certificado de firma (18/12/2026)
 
 La tienda ya tiene su **Certificado Digital Tributario**, el que SUNAT entrega **gratis** a
@@ -265,7 +328,9 @@ SUNAT al Buzón SOL y va en `SUNAT_CERTIFICADO_CLAVE` del `.env`, nunca en el re
 1. **Borrar las ventas de prueba de la base.** Son once. Si se activa producción con ellas
    adentro, el poller las emite como comprobantes fiscales reales. Eso no se deshace solo.
 2. La clave del certificado, del Buzón SOL.
-3. Un usuario SOL **con permiso de consulta**, que `getStatusCdr` necesita.
-4. Notas de crédito, para poder corregir un comprobante mal emitido.
+3. ~~Un usuario SOL **con permiso de consulta**.~~ **Hecho el 18/12.** Rodrigo creó un usuario
+   secundario y lo cargó en el `.env`. Ver "El usuario SOL" abajo.
+4. Notas de crédito, para poder corregir un comprobante mal emitido. **Contrato y brief listos
+   (E23); falta implementar.**
 
 El `.env` ya tiene el bloque `#PROD` escrito y comentado, con estos pasos en orden.

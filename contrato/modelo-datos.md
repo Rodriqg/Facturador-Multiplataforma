@@ -1,4 +1,4 @@
-# Modelo de datos y reglas de negocio — v0.3.2
+# Modelo de datos y reglas de negocio — v0.4.0
 
 > Fuente de verdad compartida por `backend/` y `app/`. Solo el `arquitecto` (Claude) la modifica.
 > Las reglas marcadas **[E3]** quedaron confirmadas por la investigación de normativa SUNAT
@@ -27,8 +27,8 @@ Los datos reales de la tienda van en variables de entorno / semilla local, **no 
 | campo | tipo | nota |
 |---|---|---|
 | `id` | uuid | |
-| `tipo_comprobante` | enum `BOLETA`(03) \| `FACTURA`(01) | código SUNAT catálogo 01 entre paréntesis |
-| `serie` | string(4) | `B001`, `F001`. El portal SOL usa sus propias series (`EB01`, `E001`); el sistema nuevo usa series aparte y ambas conviven, cada una con su correlativo desde 1 **[E3: confirmado]** |
+| `tipo_comprobante` | enum `BOLETA`(03) \| `FACTURA`(01) \| `NOTA_CREDITO_BOLETA`(07) \| `NOTA_CREDITO_FACTURA`(07) | código SUNAT catálogo 01 entre paréntesis. Las dos notas comparten el código `07`: lo que las separa es la serie, no el tipo SUNAT |
+| `serie` | string(4) | `B001`, `F001`, `BN01`, `FN01`. El portal SOL usa sus propias series (`EB01`, `E001`); el sistema nuevo usa series aparte y ambas conviven, cada una con su correlativo desde 1 **[E3: confirmado]** |
 | `ultimo_correlativo` | int | se incrementa **solo en el servidor**, dentro de una transacción con bloqueo |
 
 ### `cliente`
@@ -70,13 +70,19 @@ bancario; la app solo avisa, no bloquea.
 Cada cambio de `precio_con_igv` se guarda en `producto_precio_historial` (`producto_id`, `precio_con_igv`, `vigente_desde`), para saber a cuánto se vendía antes.
 
 ### `venta`
-Una venta es una **cotización** (sin valor fiscal) o un **comprobante** (boleta/factura).
+Una venta es una **cotización** (sin valor fiscal), un **comprobante** (boleta/factura) o una
+**nota de crédito** que modifica a uno de esos comprobantes. Las tres viven en la misma tabla
+porque comparten ítems, numeración, cola de envío y máquina de estados; ver
+"Notas de crédito" más abajo para por qué no es una tabla aparte.
 
 | campo | tipo | nota |
 |---|---|---|
 | `id` | uuid | generado por la app |
-| `tipo` | enum `COTIZACION` \| `BOLETA` \| `FACTURA` | |
-| `serie`, `correlativo` | string?, int? | `null` hasta que el servidor numera. Cotizaciones: serie `C001`, no fiscal. |
+| `tipo` | enum `COTIZACION` \| `BOLETA` \| `FACTURA` \| `NOTA_CREDITO_BOLETA` \| `NOTA_CREDITO_FACTURA` | |
+| `serie`, `correlativo` | string?, int? | `null` hasta que el servidor numera. Cotizaciones: serie `C001`, no fiscal. Notas: `BN01` / `FN01`. |
+| `documento_modificado_id` | uuid? | **obligatorio y solo** en los dos tipos `NOTA_CREDITO_*`; `null` en el resto. Apunta a la `venta` que la nota corrige |
+| `motivo_codigo` | enum? | **obligatorio y solo** en los `NOTA_CREDITO_*`. Catálogo 09, ver abajo |
+| `motivo_descripcion` | string(250)? | **obligatorio y solo** en los `NOTA_CREDITO_*`. Campo 10 del Anexo N.º 3: texto libre, no puede ir vacío |
 | `cliente_id` | uuid | FACTURA exige cliente con `RUC` |
 | `fecha_emision` | date | la del servidor al numerar; de ella cuelgan los plazos de envío **[E3: confirmado]** |
 | `forma_pago` | enum `CONTADO` \| `CREDITO` | `CREDITO` exige `cuotas` |
@@ -160,7 +166,86 @@ PENDIENTE ──numerar──► NUMERADA ──enviar──► ENVIADA ─┬�
 - **Plazos de envío [E3]:** factura y notas vinculadas, hasta **3 días calendario** contados desde el día
   siguiente a `fecha_emision` (R.S. 000003-2023/SUNAT). Boleta por resumen diario, hasta el **7º día
   calendario** siguiente. Comunicación de baja, hasta **7 días calendario** desde el día siguiente al
-  CDR aceptado: pasado ese plazo ya no se anula, se necesita **nota de crédito** (fuera de v0).
+  CDR aceptado: pasado ese plazo ya no se anula, se necesita **nota de crédito** (ver abajo).
+
+## Notas de crédito (entran en v0 — decidido el 18/12/2026)
+
+Estaban fuera de v0. **Se revierte esa decisión**: sin notas de crédito, un comprobante mal
+emitido no tiene arreglo posible, y eso pasa en las primeras semanas de uso real. Tiene que
+estar antes de la primera emisión de verdad, no después.
+
+### Una nota de crédito no borra nada
+Es un **comprobante nuevo**: serie y correlativo propios, XML propio, firma propia, CDR propio.
+El documento que modifica sigue existiendo, su correlativo no se libera y se sigue listando.
+La nota **revierte importes**; no hace desaparecer al original. El cliente la recibe, igual que
+recibió la factura.
+
+Lo que sí anula de verdad es la **comunicación de baja** (hasta 7 días del CDR, y solo si el
+comprobante no se entregó). Son dos funciones distintas y la tienda necesita las dos; la baja
+queda fuera de este entregable (`GeneradorXmlSunat.comunicacionBaja()` ya existe sin usar).
+
+### Motivos (catálogo 09, Anexo N.º 8; R.S. 193-2020 agregó el 13)
+Solo estos seis aplican a la tienda. El resto del catálogo llega a 13 y no se implementa.
+
+| Código | Motivo | Alcance |
+|--------|--------|---------|
+| `01` | Anulación de la operación | total |
+| `02` | Anulación por error en el RUC | total |
+| `03` | Corrección por error en la descripción | total |
+| `06` | Devolución total | total |
+| `07` | Devolución por ítem | **parcial** |
+| `09` | Disminución en el valor | **parcial** |
+
+«Total» = la nota lleva todos los ítems del original con sus mismas cantidades e importes.
+«Parcial» = lleva un subconjunto, o los mismos ítems por menos cantidad/importe.
+
+**Ojo con el `09`:** la nota lleva la **diferencia**, no el importe nuevo. Si un ítem baja de
+`"155.00"` a `"140.00"`, la nota va por `"15.00"`, no por `"140.00"`. Confundirlos le devuelve
+al cliente casi diez veces lo que se le debe, y el XML igual valida: SUNAT no sabe cuánto
+bajó el precio, solo ve un importe que no supera al original.
+
+### Reglas
+- **Serie según lo que modifica, no según lo que es.** `FN01` si modifica una FACTURA, `BN01` si
+  modifica una BOLETA. SUNAT exige 4 alfanuméricos que **empiecen en `F` o en `B`** según el
+  documento modificado (Anexo N.º 3, R.S. 114-2019); los otros tres son libres. Ambas van con
+  tipo SUNAT `07`. Correlativo propio desde 1, por serie, numerado por el servidor igual que
+  boletas y facturas.
+- **Una nota modifica exactamente un comprobante.** La norma vigente permite varios; la
+  **R.S. 000048-2026/SUNAT, en vigor el 1/1/2027** (postergada desde el 1/8/2026 por la
+  R.S. 000143-2026), lo prohíbe. Se implementa ya con la regla nueva.
+- **Varias notas sobre el mismo comprobante sí se permiten.** La restricción es la otra
+  dirección.
+- **El total de la nota nunca supera al del documento modificado**, ni la suma de todas las
+  notas de ese documento. Se valida en el servidor antes de numerar.
+- **Sobre qué se puede emitir.** Si modifica una FACTURA, la factura debe estar `ACEPTADA`
+  (art. 22.1: exige CDR aceptada). Si modifica una BOLETA, basta con que esté numerada y
+  enviada. **Nunca** sobre una cotización, sobre otra nota, ni sobre una venta `RECHAZADA`
+  (esa se reemplaza con un comprobante nuevo, no se corrige).
+- **Cliente.** El mismo del documento modificado, siempre. No se puede cambiar; para un RUC
+  mal tipeado el camino es motivo `02` y una factura nueva.
+- **Importes.** Rige la decisión de E22: los importes van **ya redondeados por línea** desde el
+  backend, y la librería se adapta. Mismo `HALF_UP`, misma validación de que las líneas sumen
+  el total declarado.
+- **Plazo y camino de envío.** Nota sobre FACTURA: ejemplar individual, **3 días calendario**
+  (art. 12.1.a). Nota sobre BOLETA: la norma admite **los dos caminos** — ejemplar individual, o
+  información por resumen diario, **7 días calendario** (art. 14.2, que habla de la nota
+  "cuyo ejemplar se remitió a la SUNAT **o** cuya información se remitió mediante un resumen
+  diario"). Se implementa **individual para las dos** porque el camino individual hay que
+  construirlo igual para las facturas; si el beta rechaza la nota de boleta individual, el
+  fallback es meterla en el resumen (OpenUBL lo soporta: `Comprobante.comprobanteAfectado`).
+  **Esto se decide con la respuesta del beta, no discutiendo la norma.**
+
+### Casos de cálculo que deben existir como test
+Sobre la factura real del contrato (4 × `"155.00"` + 6 × `"190.00"` = op_gravada `1491.52`,
+igv `268.48`, total `1760.00`):
+
+| caso | nota | resultado esperado |
+|---|---|---|
+| anulación total (`01`) | los 10 ítems completos | op_gravada `1491.52`, igv `268.48`, total `1760.00` |
+| devolución por ítem (`07`) | 2 × `"190.00"` | op_gravada `322.03`, igv `57.97`, total `380.00` |
+| disminución en el valor (`09`) | la **rebaja**: el precio de 4 ítems baja de `"155.00"` a `"140.00"`, así que la nota lleva 4 × `"15.00"` | op_gravada `50.85`, igv `9.15`, total `60.00` |
+| tope | nota por `"1760.01"` | **rechazada por el servidor**, no se numera |
+| encadenada | dos notas de `"1000.00"` sobre la misma factura | la segunda **rechazada**: `1000 + 1000 > 1760` |
 
 ## Fuera de v0 (decidido)
 - **Detracción real (SPOT):** sigue fuera de v0. La tienda solo imprime la cuenta en la observación de las
