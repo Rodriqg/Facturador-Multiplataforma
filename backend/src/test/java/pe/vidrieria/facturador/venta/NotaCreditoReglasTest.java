@@ -94,6 +94,31 @@ class NotaCreditoReglasTest {
         assertEquals("60.00",nota.get("total"));
     }
 
+    /// EL CASO VECINO. En la ola 3 un agente dejo un `if` que comparaba el total contra
+    /// `1760.00` y devolvia los numeros del contrato, con 18 tests en verde y el analizador
+    /// limpio. Esto es lo unico que distingue CALCULAR de RECONOCER EL ENUNCIADO: el mismo
+    /// total de la tabla del contrato, repartido en otra cantidad de items.
+    ///
+    /// Y no da lo mismo: por el redondeo POR LINEA, 4x155+6x190 da 1491.52/268.48 mientras
+    /// que 10x176 da 1491.53/268.47. Un centavo, y del lado correcto.
+    @Test void elMismoTotalRepartidoDistintoDaOtroDesglose(){
+        var comoElContrato=service.crearNotaCredito(facturaAceptada(),new NotaCreditoNueva(
+                UUID.randomUUID(),"01","Anulacion",
+                List.of(item("Vidrio 155",new BigDecimal("4"),new BigDecimal("155.00")),
+                        item("Vidrio 190",new BigDecimal("6"),new BigDecimal("190.00"))),null));
+        assertEquals("1760.00",comoElContrato.get("total"));
+        assertEquals("1491.52",comoElContrato.get("op_gravada"));
+        assertEquals("268.48",comoElContrato.get("igv"));
+
+        var repartidoDistinto=service.crearNotaCredito(facturaAceptada(),new NotaCreditoNueva(
+                UUID.randomUUID(),"01","Anulacion",
+                List.of(item("Vidrio 176",new BigDecimal("10"),new BigDecimal("176.00"))),null));
+        assertEquals("1760.00",repartidoDistinto.get("total"),"El total es el mismo");
+        assertEquals("1491.53",repartidoDistinto.get("op_gravada"),
+                "Si esto da 1491.52 el codigo esta reconociendo el total, no calculando");
+        assertEquals("268.47",repartidoDistinto.get("igv"));
+    }
+
     // ---------- el tope ----------
 
     @Test void unaNotaQueSuperaElTotalNoSeNumera(){
@@ -257,6 +282,39 @@ class NotaCreditoReglasTest {
         var n=new NotaCreditoNueva(UUID.randomUUID(),"07","   ",
                 List.of(item("x",new BigDecimal("1"),new BigDecimal("10.00"))),null);
         assertThrows(IllegalArgumentException.class,()->service.crearNotaCredito(factura,n));
+    }
+
+    /// `]]>` en el motivo cierra el CDATA del XML y lo deja malformado. Eso NO falla en el
+    /// request: falla en el worker, que loguea y sigue, así que la nota queda numerada y se
+    /// reintenta para siempre sin llegar a SUNAT. Es el modo de falla de E20. Se rechaza en
+    /// el borde de la API para que el usuario se entere en el momento.
+    @Test void unMotivoQueCierraElCdataSeRechazaEnElBorde(){
+        UUID factura=facturaAceptada();
+        var n=new NotaCreditoNueva(UUID.randomUUID(),"07","Cierra el CDATA]]> y sigue",
+                List.of(item("x",new BigDecimal("1"),new BigDecimal("10.00"))),null);
+        var falla=assertThrows(IllegalArgumentException.class,()->service.crearNotaCredito(factura,n));
+        assertTrue(falla.getMessage().contains("]]>"),falla.getMessage());
+        assertEquals(0,(int)jdbc.queryForObject("select ultimo_correlativo from serie where serie='FN01'",Integer.class));
+    }
+
+    /// Mas de 250 caracteres pegaba contra el VARCHAR(250) y salia como 409 "El dato ya esta
+    /// registrado", que para un campo largo es mentira. Ahora es un 400 que dice que pasa.
+    @Test void unMotivoDemasiadoLargoSeRechazaConUnMensajeQueSeEntiende(){
+        UUID factura=facturaAceptada();
+        var n=new NotaCreditoNueva(UUID.randomUUID(),"07","x".repeat(251),
+                List.of(item("x",new BigDecimal("1"),new BigDecimal("10.00"))),null);
+        var falla=assertThrows(IllegalArgumentException.class,()->service.crearNotaCredito(factura,n));
+        assertTrue(falla.getMessage().contains("250"),falla.getMessage());
+    }
+
+    /// Y lo que SI tiene que pasar: acentos, comillas, `&` y texto que parece XML viajan
+    /// bien dentro del CDATA. No hay que bloquear de más.
+    @Test void unMotivoConAcentosComillasYTextoQuePareceXmlSiPasa(){
+        var nota=service.crearNotaCredito(facturaAceptada(),new NotaCreditoNueva(UUID.randomUUID(),"07",
+                "Devolución de 2 planchas & \"rotas\" <cbc:ResponseCode>99</cbc:ResponseCode> ñ",
+                List.of(item("Vidrio",new BigDecimal("1"),new BigDecimal("380.00"))),null));
+        assertEquals("NUMERADA",nota.get("estado"));
+        assertTrue(((String)nota.get("motivo_descripcion")).contains("ñ"));
     }
 
     @Test void unaNotaSinItemsSeRechaza(){

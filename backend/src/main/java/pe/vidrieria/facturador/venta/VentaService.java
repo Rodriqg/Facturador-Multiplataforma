@@ -76,6 +76,25 @@ public class VentaService {
             throw new IllegalArgumentException("Motivo fuera del catálogo 09 implementado: " + nota.motivoCodigo());
         if (nota.motivoDescripcion() == null || nota.motivoDescripcion().isBlank())
             throw new IllegalArgumentException("La nota de crédito necesita el motivo que sustenta su emisión");
+        // El motivo es el único texto libre que termina adentro del XML, así que se valida acá
+        // y no más adelante. Dos razones concretas:
+        //
+        // 1. `]]>` CIERRA EL CDATA del `cbc:Description` y el XML sale malformado. Y no falla
+        //    en el request: falla en el worker, que loguea y sigue. La nota queda numerada,
+        //    sin documento de emisión, reintentándose cada vuelta para siempre y sin llegar
+        //    nunca a SUNAT. Es el modo de falla de E20: un comprobante trabado en silencio con
+        //    el plazo legal corriendo. Comprobado con una sonda contra `notaCredito`.
+        // 2. Pasados los 250 caracteres pega contra el VARCHAR(250) y sale como
+        //    DataIntegrityViolationException, o sea **409 "El dato ya está registrado"**, que
+        //    para un campo largo es directamente mentira.
+        //
+        // Lo demás aguanta: acentos, comillas, `&` y hasta texto que parece XML viajan bien
+        // dentro del CDATA, y la corrección del catálogo 09 le pega igual al elemento correcto.
+        String motivo = nota.motivoDescripcion().trim();
+        if (motivo.length() > 250)
+            throw new IllegalArgumentException("El motivo no puede pasar de 250 caracteres; vinieron " + motivo.length());
+        if (motivo.contains("]]>"))
+            throw new IllegalArgumentException("El motivo no puede contener la secuencia ]]>");
 
         // DOS cerrojos, y los dos hacen falta.
         //
@@ -153,7 +172,7 @@ public class VentaService {
                 "values(?,?,'NUMERADA',?,?,?,?,'CONTADO',?,?,?,?,?,?,?,?,?,?,?)",
                 nota.id(), tipoNota, serie, correlativo, clienteHeredado, LocalDate.now(), doc.get("usar_direccion"),
                 decimal(previa.get("op_gravada")), decimal(previa.get("igv")), total, nota.observacion(),
-                documentoModificadoId, nota.motivoCodigo(), nota.motivoDescripcion().trim(), hash, ahora, ahora);
+                documentoModificadoId, nota.motivoCodigo(), motivo, hash, ahora, ahora);
         @SuppressWarnings("unchecked") List<Map<String,Object>> items=(List<Map<String,Object>>)previa.get("items");
         for (int i=0;i<nota.items().size();i++) {
             var in=nota.items().get(i); var it=items.get(i);
