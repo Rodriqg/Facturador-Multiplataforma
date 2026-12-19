@@ -48,6 +48,19 @@ public class VentaPdfService {
     public byte[] generar(UUID id, String formato) {
         if (!List.of("A4", "TICKET_80", "TICKET_58").contains(formato))
             throw new IllegalArgumentException("Formato PDF inválido");
+        // La representación impresa de una NOTA DE CRÉDITO todavía no existe: este método
+        // titularía el PDF "BOLETA DE VENTA ELECTRÓNICA" (el `else` de la línea del
+        // denominación) y pondría `03` en el QR en vez de `07`, además de no mostrar el
+        // documento que la nota modifica, que el Anexo N.º 3 exige en la impresa.
+        //
+        // Entregar un PDF mal rotulado es peor que no entregarlo: el cliente se va con un
+        // papel que dice una cosa y un XML que dice otra. Se bloquea explícitamente hasta
+        // que la impresa de la nota esté hecha (E23 es solo backend, sin impresa).
+        var tipoPdf=jdbc.query("select tipo from venta where id=?",(rs,n)->rs.getString(1),id);
+        if(!tipoPdf.isEmpty() && tipoPdf.getFirst()!=null && tipoPdf.getFirst().startsWith("NOTA_CREDITO_"))
+            throw new pe.vidrieria.facturador.comun.ReglaNegocioException(
+                    "La representación impresa de la nota de crédito todavía no está implementada");
+
         var encabezados=jdbc.query("select v.id,v.tipo,v.estado,v.serie,v.correlativo,v.fecha_emision,v.op_gravada,v.igv,v.total,v.observacion, " +
                         "c.tipo_documento,c.numero_documento,c.nombre,c.direccion " +
                         "from venta v join cliente c on c.id=v.cliente_id where v.id=?",

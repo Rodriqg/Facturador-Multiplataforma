@@ -77,7 +77,19 @@ public class VentaService {
         if (nota.motivoDescripcion() == null || nota.motivoDescripcion().isBlank())
             throw new IllegalArgumentException("La nota de crédito necesita el motivo que sustenta su emisión");
 
+        // DOS cerrojos, y los dos hacen falta.
+        //
+        // El del id de la nota es el de `crear`: dos reintentos de la app con el mismo id no
+        // se pisan. El del DOCUMENTO MODIFICADO es el que protege el tope acumulado: sin él,
+        // dos notas distintas sobre la misma factura toman cerrojos distintos, las dos leen
+        // `acreditado` antes de que la otra inserte, las dos pasan la validación y entre las
+        // dos se pasan del total. El `for update` de la serie no alcanza: serializa el
+        // numerado, que pasa DESPUÉS de validar el tope.
+        //
+        // Se toman en orden fijo (nota, documento) en los dos caminos posibles, así que no
+        // hay forma de armar un abrazo mortal entre dos emisiones simultáneas.
         jdbc.query("select pg_advisory_xact_lock(hashtext(?))", rs -> { }, nota.id().toString());
+        jdbc.query("select pg_advisory_xact_lock(hashtext(?))", rs -> { }, "nota-sobre-" + documentoModificadoId);
 
         var modificado = jdbc.query("select tipo,estado,total,cliente_id,serie,correlativo,usar_direccion from venta where id=?",
                 (rs,n) -> Map.of("tipo",rs.getString(1),"estado",rs.getString(2),"total",rs.getBigDecimal(3),
