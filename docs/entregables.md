@@ -1875,3 +1875,63 @@ cd backend
 ```
 
 Tarda ~75 segundos y **emite de verdad** contra el beta. Está fuera del `verify` normal.
+
+
+## E26 — Las notas de crédito en la app
+
+**Hecho.** Rama `e26-front-notas`. 60 tests en la app (48 previas + 12 nuevas), 0 fallas.
+
+El modelo mental con el que se pidió esto fue *"entro, busco el comprobante, le doy a generar
+nota de crédito y un motivo"*. La pantalla es exactamente eso, con una aclaración que no es un
+detalle de redacción:
+
+> **La nota no borra el comprobante.** La boleta sigue emitida, aceptada y existiendo. La nota
+> es un documento *aparte* que le resta efecto. Quedan los dos.
+
+Por eso en ningún lado dice "eliminar", y el detalle **lo dice en pantalla** en vez de dejarlo
+para un manual que nadie lee. Lo que sí da de baja una factura con errores es la **comunicación
+de baja**, que es otro mecanismo y sigue a medio construir.
+
+### Qué se agregó
+
+- `TipoVenta` suma `NOTA_CREDITO_BOLETA` y `NOTA_CREDITO_FACTURA`. Como los `switch` de Dart
+  son exhaustivos, el analizador marcó solo el que había que tocar: útil, y gratis.
+- `MotivoNotaCredito`: los seis del catálogo 09, con **etiqueta y ayuda en castellano**
+  ("Anular todo el comprobante", "El cliente devolvió todo"), porque quien atiende el mostrador
+  no tiene por qué saberse el catálogo de SUNAT de memoria.
+- Los tres motivos que anulan el comprobante entero (**01**, **02**, **06**) copian todos los
+  ítems y **no dejan tocarlos**: una anulación parcial no es una anulación.
+- Los ítems se prellenan trayéndolos del comprobante original, en vez de hacerle tipear todo
+  de nuevo. Se arman siempre por precio unitario, aunque la venta se haya cargado por total: si
+  se copiara el modo `TOTAL` habría que recalcular el importe y los dos lados podrían no
+  coincidir.
+- **El botón solo aparece sobre una boleta o factura que SUNAT ya aceptó.** Sobre una cotización
+  no hay nada que corregir, y una nota no se corrige con otra nota. El backend lo rechaza igual,
+  pero ofrecer un botón que va a fallar es peor que no ofrecerlo.
+- Confirmación antes de emitir, con el importe y a qué comprobante afecta, porque esto sale a
+  SUNAT y no se deshace.
+- El error del backend se muestra **tal cual**: ya viene en castellano y con el detalle exacto
+  (*"ya se acreditaron 155.00 de 155.00 y esta nota suma 9999.00"*). Taparlo con un "ocurrió un
+  error" no ayuda a nadie.
+
+### La decisión que más vale anotar: la nota no es offline
+
+Todo lo demás en esta app se encola y se sincroniza después. Una nota **no puede**: el backend
+valida que la suma de las notas no pase el total del comprobante, y eso depende de **las otras
+notas, que el teléfono no conoce**. Dejarla salir offline sería prometerle al cliente una
+numeración que puede no existir. Si no hay conexión, falla y lo dice.
+
+### Break-the-fix
+
+| mutación | qué cayó |
+|---|---|
+| el botón ignora el estado de SUNAT | `Expected: false / Actual: <true>`, con `reason: estado EstadoComprobante.EN_COLA` |
+| se permite nota sobre nota | cayó "no se corrige una nota con otra nota" |
+| se saca el aviso de que no borra | `Found 0 widgets with text containing No lo borra` |
+
+### Una trampa de los tests de pantalla
+
+Un `ListView` **no construye lo que no entra en pantalla**, así que lo que vive abajo de todo no
+existe para el buscador hasta que se baja hasta ahí. Dos tests fallaban por eso y no por un
+bug. Y al revés: después de bajar por los seis motivos, el encabezado queda arriba fuera de
+pantalla y también se descarta, así que lo del encabezado se afirma **antes** de bajar.

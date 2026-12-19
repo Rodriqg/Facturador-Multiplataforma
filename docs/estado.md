@@ -45,8 +45,22 @@ Hay respaldo previo en `C:\Users\rodri\Respaldos_Vidrieria\` (fuera del repo).
 > **Las notas de crédito no funcionan en el entorno desplegado hasta mezclar el PR y volver a
 > desplegar el backend.** Flyway aplica la V5 sola al arrancar.
 
-**Lo que falta: el front de las notas.** El backend está completo y probado; la app todavía no
-sabe que las notas existen.
+**E26 también está hecho** (rama `e26-front-notas`): la app ya emite notas de crédito. El botón
+aparece solo sobre una boleta o factura **que SUNAT ya aceptó**, y la pantalla dice en castellano
+que **la nota no borra el comprobante**, que es el malentendido que motivó todo el entregable.
+60 tests en la app, 0 fallas.
+
+**Lo que falta ahora, por orden:**
+
+1. **La prueba controlada en producción.** Mezclar, redesplegar (para que Flyway aplique la V5),
+   emitir la factura que pidieron, y buscarla en el portal. Ojo con dónde: la factura se ve en el
+   canal del **SEE-Del Contribuyente** (el permiso "Consultar Envío de Comprobante de Pago
+   Electrónicos" de FACTUSER), **no** en "Consultar Factura y Nota" del SEE-SOL, que solo lista lo
+   tipeado en el portal. Las boletas no se listan igual: van por resumen diario y se verifican de
+   a una con la Consulta de Validez.
+2. **La comunicación de baja**, que es lo que de verdad anula una factura con errores dentro de
+   los 7 días. Está a medio construir (`GeneradorXmlSunat.comunicacionBaja` ya existe).
+3. **El dashboard de Inicio** y el "Total: S/ 0.00" de las ventas sin sincronizar.
 
 Los dos bugs que aparecieron al recorrer el camino están en `docs/entregables.md`, sección
 "E23 — resultado". Vale leerlos: el de OpenUBL es el patrón de E22 otra vez (la librería
