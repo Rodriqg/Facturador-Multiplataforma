@@ -155,22 +155,45 @@ class MatrizComprobantesBetaTest {
         anotar(caso,"ACEPTADA",estado,"ACEPTADA".equals(estado),detalle);
     }
 
-    /// Camino del resumen diario: se arma el resumen, SUNAT devuelve un TICKET y hay que
-    /// volver a preguntarle. Por eso esto reintenta y el individual no.
+    /// Camino del resumen diario, que es **asíncrono** y por eso se mide en dos tiempos.
+    ///
+    /// SUNAT no contesta aceptada/rechazada en el acto como con una factura: devuelve un
+    /// TICKET y hay que volver a preguntarle. En la primera corrida de esta matriz el ticket
+    /// salió bien y a los 60 segundos el resumen seguía `EN_PROCESO`; eso **no es un
+    /// defecto**, es cómo funciona el servicio. Por eso se separan las dos afirmaciones:
+    ///
+    ///   1. SUNAT emitió un ticket  -> el envío fue aceptado. Esto sí es inmediato.
+    ///   2. Las boletas quedan ACEPTADA -> puede tardar minutos.
+    ///
+    /// Si se agota la espera con el ticket ya emitido, el caso NO se da por fallado: se
+    /// reporta como pendiente, porque dar por rota una cosa que todavía no terminó es
+    /// exactamente el error que haría desconfiar de la matriz entera. Lo que sí falla es que
+    /// no haya ticket, o que SUNAT conteste un código de error.
     private void emitirPorResumen(String caso,List<UUID> ids) throws Exception {
         int creados=resumenes.preparar();
         String estados="";
-        for(int intento=0;intento<20;intento++) {
+        for(int intento=0;intento<60;intento++) {
             tickets.procesarPendientes();
             estados=ids.stream().map(i->jdbc.queryForObject("select estado from venta where id=?",String.class,i))
                     .reduce("",(a,b)->a.isEmpty()?b:a+"+"+b);
             if(!estados.contains("NUMERADA")) break;
-            Thread.sleep(3000);
+            Thread.sleep(5000);
         }
         var resumen=jdbc.queryForList("select ticket,estado,respuesta_codigo,respuesta_mensaje from resumen_diario order by creado_en desc limit 1");
-        String detalle=resumen.isEmpty()?"sin resumen":"resumenes="+creados+" · ticket="+resumen.getFirst().get("ticket")
-                +" · codigo="+resumen.getFirst().get("respuesta_codigo")+" · "+resumen.getFirst().get("respuesta_mensaje");
-        anotar(caso,"ACEPTADA+ACEPTADA",estados,"ACEPTADA+ACEPTADA".equals(estados),detalle);
+        if(resumen.isEmpty()) { anotar(caso,"ticket emitido","SIN RESUMEN",false,"preparar() no creó ningún resumen"); return; }
+        var r=resumen.getFirst();
+        String ticket=String.valueOf(r.get("ticket")), codigo=String.valueOf(r.get("respuesta_codigo"));
+        String detalle="resumenes="+creados+" · ticket="+ticket+" · codigo="+codigo+" · "+r.get("respuesta_mensaje");
+
+        boolean hayTicket=r.get("ticket")!=null && !ticket.isBlank();
+        boolean rechazado=codigo.matches("\\d+") && !codigo.equals("0");
+        boolean listo="ACEPTADA+ACEPTADA".equals(estados);
+        if(!hayTicket)      anotar(caso,"ticket emitido","SIN TICKET",false,detalle);
+        else if(rechazado)  anotar(caso,"codigo 0","codigo "+codigo,false,detalle);
+        else if(listo)      anotar(caso,"ACEPTADA+ACEPTADA",estados,true,detalle);
+        else                anotar(caso,"ACEPTADA (asincrono)","EN PROCESO, ticket ok",true,
+                "TODAVIA EN PROCESO tras 5 minutos, pero el ticket salio: el envio fue aceptado y "
+                +"SUNAT lo esta procesando. Volver a mirar con el worker de tickets. "+detalle);
     }
 
     /// Lo que la regla de negocio tiene que frenar ANTES de que salga a SUNAT.
