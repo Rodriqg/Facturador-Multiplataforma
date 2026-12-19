@@ -1783,3 +1783,95 @@ Ninguna. Lo que estaba abierto (el camino de la nota de boleta) lo resolvió el 
 `mvn` **no está en el PATH** de esta máquina: hay que usar `backend\mvnw.cmd`. Y
 `Set-Content -Encoding utf8` de PowerShell le mete BOM a los `.java` y rompe la compilación;
 para editar fuentes desde la consola, usar Python o las herramientas de edición.
+
+
+## E24 — La representación impresa de la nota de crédito
+
+**Hecho.** Rama `e24-nota-credito-pdf`, apilada sobre `e23-notas-credito` porque las dos
+tocan `VentaPdfService`.
+
+Hasta E23 el endpoint devolvía **422 a propósito**: el PDF habría salido rotulado "BOLETA DE
+VENTA ELECTRÓNICA" y con tipo `03` en el QR. Ahora cumple el **Anexo N.º 3 de la
+R.S. 318-2017**, que se bajó de `sunat.gob.pe` y se leyó *antes* de escribir código:
+
+| campo | qué pide | dónde está |
+|---|---|---|
+| 8 | la denominación "Nota de crédito electrónica", **antes de la numeración** | `Catalogo01.denominacion` |
+| 31 | serie y número del documento que modifica | bloque `if(v.esNota())` |
+| 32 | tipo de ese documento, **por su denominación, no por el código** | `Catalogo01.denominacion` |
+| 11 | motivo o sustento, "campo lleno" | bloque `if(v.esNota())` |
+
+El campo 32 **lo habría hecho mal sin leer el anexo**: iba a imprimir el `01` del catálogo.
+El texto es explícito — "en la representación impresa debe sustituirse el código de tipo de
+documento por la denominación de éste".
+
+**Un duplicado peligroso que salió de paso:** el mapeo del catálogo 01 estaba copiado en
+`EmisionFacturasWorker` y en `VentaPdfService`. Si esas dos copias se hubieran
+desincronizado, el XML se llamaría `...-07-...` y el QR diría `03`: SUNAT lo acepta y el
+comprobante queda mal tipificado para siempre. Ahora vive en `comun/Catalogo01`.
+
+El test de E23 que afirmaba el 422 **quedó dado vuelta, no borrado**, para que se vea que el
+bloqueo fue deliberado.
+
+## E25 — La matriz de comprobantes contra el beta
+
+**Hecha, 12 de 12.** Es el **gate antes de producción**.
+
+A diferencia de los otros tests de beta, que arman el XML a mano, la matriz recorre el
+**circuito completo y real**: `VentaService` numera y calcula, el worker prepara y firma, el
+adaptador envía, y después se lee de la base qué contestó SUNAT. Si algo se rompe *entre* dos
+capas, acá se ve.
+
+| # | caso | resultado contra el beta |
+|---|---|---|
+| 1 | Factura de **un** producto | `codigo=0`, aceptada |
+| 2 | Factura de **cinco** productos | `codigo=0`, aceptada |
+| 3 | Nota **01** (anulación total) sobre factura | `codigo=0`, aceptada |
+| 4 | Nota **07** (devolución por ítem) sobre factura | `codigo=0`, aceptada |
+| 5 | Nota **09** (disminución de valor) sobre factura | `codigo=0`, aceptada |
+| 6-7 | Boleta de **uno** y de **tres** productos, por resumen diario | `RC-20261219-1, ha sido aceptado` |
+| 8 | Nota **06** (devolución total) sobre boleta | `codigo=0`, aceptada |
+| 9 | Nota **07** sobre boleta | `codigo=0`, aceptada |
+| 10 | Nota que se pasa del total | frenada por la regla, **no llegó a SUNAT** |
+| 11 | Nota sobre una nota | frenada por la regla |
+| 12 | el original **después** de su nota | sigue `ACEPTADA` |
+
+**El caso 12 contesta la pregunta de Rodrigo.** Una nota de crédito **no anula ni borra** el
+comprobante original: la factura sigue emitida, sigue aceptada y sigue existiendo. Quedan los
+dos documentos. Lo que da de baja una factura con errores es la **comunicación de baja**, que
+es otro mecanismo y está a medio construir.
+
+### Tres cosas que salieron al armarla
+
+1. **El valor del adaptador es `sunat`, no `directo`.** Lo deduje del comentario del
+   `application.yml` y estaba mal.
+2. **`@EnabledIfSystemProperty` en el método no alcanza.** Spring arma el contexto igual, así
+   que el gate normal reventaba con `No qualifying bean of type EmisionPort`. Va en la clase.
+3. **El beta guarda lo que se le manda.** Arrancar siempre en el correlativo 1 haría chocar
+   la segunda corrida con la primera, y SUNAT contestaría que ya fueron informados: fallas
+   que parecen bugs y no lo son. Cada corrida arranca en un número derivado del minuto.
+
+### Y el resumen diario es asíncrono
+
+La primera corrida lo dejó en `EN_PROCESO` a los 60 segundos. **No era un defecto**: el
+ticket había salido bien, o sea que SUNAT aceptó el envío. Ahora se miden las dos cosas por
+separado —hubo ticket (inmediato) y quedaron `ACEPTADA` (puede tardar)— y si se agota la
+espera con el ticket ya emitido se reporta como pendiente, no como roto.
+
+### Un RUC inválido en siete fixtures
+
+`20111111111` **no es un RUC válido**: su dígito verificador es 1 y debería ser 2. Estaba en
+siete tests. No era un bug de producción —`RucValidador` está bien y cableado en
+`ClienteController`— pero un fixture inválido enseña el patrón equivocado. Se cambió por
+`20557912879`. Los `20100070971` siguen inválidos **a propósito**: son los que prueban el
+rechazo.
+
+### Cómo correrla
+
+```powershell
+# carga SUNAT_RUC y SUNAT_RAZON_SOCIAL de despliegue/.env en SUNAT_BETA_*
+cd backend
+.\mvnw.cmd -B test "-Dtest=MatrizComprobantesBetaTest" "-Dsunat.beta=true"
+```
+
+Tarda ~75 segundos y **emite de verdad** contra el beta. Está fuera del `verify` normal.

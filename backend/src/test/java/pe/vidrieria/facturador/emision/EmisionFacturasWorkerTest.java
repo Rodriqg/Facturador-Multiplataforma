@@ -42,7 +42,7 @@ class EmisionFacturasWorkerTest {
         var ahora=java.time.OffsetDateTime.now(); UUID cliente=UUID.randomUUID();
         mala=UUID.randomUUID(); buena=UUID.randomUUID();
         jdbc.update("insert into cliente(id,tipo_documento,numero_documento,nombre,direccion,frecuente,activo,creado_en,actualizado_en) values(?,?,?,?,?,false,true,?,?)",
-                cliente,"RUC","20111111111","Cliente Worker","Lima",ahora,ahora);
+                cliente,"RUC","20557912879","Cliente Worker","Lima",ahora,ahora);
         insertar(mala,cliente,1);
         insertar(buena,cliente,2);
     }

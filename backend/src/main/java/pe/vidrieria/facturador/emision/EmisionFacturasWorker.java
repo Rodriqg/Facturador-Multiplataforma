@@ -78,7 +78,7 @@ public class EmisionFacturasWorker {
             String serieNumero=modificado.get("serie")+"-"+((Number)modificado.get("correlativo")).intValue();
             sinFirmar=generador.notaCredito(new GeneradorXmlSunat.NotaCredito(ruc,razonSocial,serie,correlativo,fecha,
                     (String)cab.get("tipo_documento"),(String)cab.get("numero_documento"),(String)cab.get("nombre"),
-                    serieNumero,codigoCatalogo01((String)modificado.get("tipo")),
+                    serieNumero,pe.vidrieria.facturador.comun.Catalogo01.codigo((String)modificado.get("tipo")),
                     (String)cab.get("motivo_codigo"),(String)cab.get("motivo_descripcion"),items));
         } else {
             sinFirmar=generador.factura(new GeneradorXmlSunat.Factura(ruc,razonSocial,serie,correlativo,fecha,
@@ -87,19 +87,10 @@ public class EmisionFacturasWorker {
         // SUNAT valida el NOMBRE del archivo: RUC-tipo-serie-correlativo.xml, con el tipo del
         // catálogo 01. Una nota es 07, no 01. Con el tipo equivocado el envío se rechaza antes
         // de que nadie mire el contenido.
-        String nombre=ruc+"-"+codigoCatalogo01(tipo)+"-"+serie+"-"+correlativo+".xml";
+        String nombre=ruc+"-"+pe.vidrieria.facturador.comun.Catalogo01.codigo(tipo)+"-"+serie+"-"+correlativo+".xml";
         jdbc.update("insert into emision_documento(venta_id,nombre_archivo,xml_firmado,estado) values(?,?,?,'POR_ENVIAR')",id,nombre,firmador.firmar(sinFirmar));
     }
 
-    /** Catálogo 01 de SUNAT. Las dos notas de crédito comparten el `07`. */
-    static String codigoCatalogo01(String tipoDelContrato) {
-        return switch (tipoDelContrato) {
-            case "FACTURA" -> "01";
-            case "BOLETA" -> "03";
-            case "NOTA_CREDITO_BOLETA", "NOTA_CREDITO_FACTURA" -> "07";
-            default -> throw new IllegalArgumentException("Tipo sin código del catálogo 01: " + tipoDelContrato);
-        };
-    }
 
     private void procesar(DocumentoPersistido d) {
         var documento=new EmisionPort.Documento(d.ventaId(),d.nombreArchivo(),d.xml());
