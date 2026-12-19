@@ -1,0 +1,45 @@
+# Despliegue en la VM (Azure). Postgres interno + backend expuesto por HTTP (fase 1).
+# Las variables con ${...} se leen del archivo .env que vive junto a este compose EN LA VM
+# (nunca en el repo). HTTPS + Caddy + dominio = fase 2.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: facturador
+      POSTGRES_USER: facturador
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U facturador -d facturador"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    # Sin 'ports': la base solo es accesible dentro de la red de Docker, no desde internet.
+
+  backend:
+    build: .
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/facturador
+      DB_USER: facturador
+      DB_PASSWORD: ${DB_PASSWORD}
+      SERVER_ADDRESS: 0.0.0.0        # sobrescribe el 127.0.0.1 del application.yml
+      PORT: 8080
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MINUTES: 480
+      ADMIN_USER: ${ADMIN_USER}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_NAME: Administrador
+      IGV_PORCENTAJE: "18.00"
+      REDONDEO_PASO: "1.00"
+      SUNAT_EMISION_ADAPTER: falsa   # sin envío real a SUNAT todavía
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "80:8080"                    # smoke test: http://IP/
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
