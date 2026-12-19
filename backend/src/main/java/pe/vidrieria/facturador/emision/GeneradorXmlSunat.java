@@ -6,6 +6,7 @@ import io.github.project.openubl.xbuilder.content.models.common.Cliente;
 import io.github.project.openubl.xbuilder.content.models.common.Proveedor;
 import io.github.project.openubl.xbuilder.content.models.standard.general.DocumentoVentaDetalle;
 import io.github.project.openubl.xbuilder.content.models.standard.general.Invoice;
+import io.github.project.openubl.xbuilder.content.models.standard.general.CreditNote;
 import io.github.project.openubl.xbuilder.content.models.sunat.resumen.*;
 import io.github.project.openubl.xbuilder.content.models.sunat.baja.VoidedDocuments;
 import io.github.project.openubl.xbuilder.content.models.sunat.baja.VoidedDocumentsItem;
@@ -58,6 +59,72 @@ public class GeneradorXmlSunat {
         return bytesUtf8(xml);
     }
 
+    /// SUNAT espera en `DiscrepancyResponse/ResponseCode` el **tipo de nota** del
+    /// catálogo 09 (el motivo), y en `BillingReference/.../DocumentTypeCode` el tipo
+    /// del documento modificado, del catálogo 01. OpenUBL xbuilder 5.1.1 pone
+    /// `comprobanteAfectadoTipo` en **los dos**: su plantilla `creditNote.xml` nunca
+    /// renderiza `tipoNota`, aunque `TipoNotaCreditoRule` lo normalice.
+    ///
+    /// Es el mismo patrón que el centavo de E22: la librería rellena un campo sola y
+    /// el XML **igual valida**, porque `01` y `03` son motivos legales del catálogo 09.
+    /// Una nota sobre factura saldría siempre como `01` (anulación de la operación) y
+    /// una sobre boleta como `03` (corrección de la descripción). Una devolución de dos
+    /// planchas informada a SUNAT como la anulación de la factura entera.
+    ///
+    /// Comprobado renderizando: con `tipoNota("07")` el XML sale con
+    /// `<cbc:ResponseCode>01</cbc:ResponseCode>`. Por eso se corrige después de
+    /// renderizar, y si la plantilla cambia de forma el método **revienta** en vez de
+    /// dejar pasar un motivo equivocado.
+    static String corregirMotivoDelCatalogo09(String xml, String motivo) {
+        var patron = java.util.regex.Pattern.compile(
+                "(<cac:DiscrepancyResponse>.*?<cbc:ResponseCode>)([^<]*)(</cbc:ResponseCode>)",
+                java.util.regex.Pattern.DOTALL);
+        var encontrado = patron.matcher(xml);
+        if (!encontrado.find())
+            throw new IllegalStateException("La nota de crédito no trae DiscrepancyResponse/ResponseCode: "
+                    + "OpenUBL cambió la plantilla y el motivo del catálogo 09 no se puede corregir");
+        String corregido = encontrado.replaceFirst("$1" + java.util.regex.Matcher.quoteReplacement(motivo) + "$3");
+        var verificacion = patron.matcher(corregido);
+        if (!verificacion.find() || !motivo.equals(verificacion.group(2)))
+            throw new IllegalStateException("No se pudo fijar el motivo " + motivo + " en el XML de la nota");
+        return corregido;
+    }
+
+    public byte[] notaCredito(NotaCredito entrada) {
+        CreditNote input = CreditNote.builder()
+                .serie(entrada.serie()).numero(entrada.correlativo()).fechaEmision(entrada.fecha())
+                .moneda("PEN")
+                .tipoNota(entrada.motivoCodigo())
+                .comprobanteAfectadoSerieNumero(entrada.serieNumeroModificado())
+                .comprobanteAfectadoTipo(entrada.tipoSunatModificado())
+                .sustentoDescripcion(entrada.motivoDescripcion())
+                .proveedor(Proveedor.builder().ruc(entrada.rucEmisor()).razonSocial(entrada.razonSocialEmisor()).build())
+                .cliente(cliente(entrada.tipoDocumentoCliente(), entrada.numeroDocumentoCliente(), entrada.nombreCliente()))
+                .tasaIgv(new BigDecimal("0.18"))
+                // Mismos importes ya redondeados por línea que la factura (ver E22): la
+                // plantilla de la nota incluye el mismo `document-line.xml`, así que sin
+                // `iscBaseImponible` reaparece el centavo.
+                .detalles(entrada.items().stream().map(i -> DocumentoVentaDetalle.builder()
+                        .descripcion(i.descripcion()).unidadMedida(codigoUnidad(i.unidadSunat())).cantidad(i.cantidad())
+                        .precio(i.valorUnitario()).precioConImpuestos(false).tasaIgv(new BigDecimal("0.18"))
+                        .igv(i.igv()).igvBaseImponible(i.valorVenta()).igvTipo("10")
+                        .iscBaseImponible(i.valorVenta()).isc(BigDecimal.ZERO)
+                        .totalImpuestos(i.igv()).build()).toList())
+                .build();
+        enricher.enrich(input);
+        BigDecimal op = entrada.items().stream().map(Item::valorVenta).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal igv = entrada.items().stream().map(Item::igv).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal total = entrada.items().stream().map(Item::importe).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (op.add(igv).compareTo(total) != 0)
+            throw new IllegalArgumentException("Los totales XML no cuadran con los importes de la nota de crédito");
+        String xml = TemplateProducer.getInstance().getCreditNote().data(input).render();
+        if (!xml.contains(entrada.serie() + "-" + entrada.correlativo()))
+            throw new IllegalStateException("OpenUBL generó una nota de crédito incompleta");
+        xml = corregirMotivoDelCatalogo09(xml, entrada.motivoCodigo());
+        validarTotalesXml(xml, op, igv, total, "CreditNoteLine");
+        return bytesUtf8(xml);
+    }
+
     /// `venta_item.unidad_sunat` guarda el valor del contrato; el XML necesita
     /// el código del catálogo 03 de SUNAT. Antes se pasaba tal cual, así que
     /// una factura real salía con unitCode="METRO", que no existe en el
@@ -75,6 +142,10 @@ public class GeneradorXmlSunat {
     }
 
     private void validarTotalesXml(String xml, BigDecimal op, BigDecimal igv, BigDecimal total) {
+        validarTotalesXml(xml, op, igv, total, "InvoiceLine");
+    }
+
+    private void validarTotalesXml(String xml, BigDecimal op, BigDecimal igv, BigDecimal total, String elementoLinea) {
         try {
             var factory=javax.xml.parsers.DocumentBuilderFactory.newInstance(); factory.setNamespaceAware(true);
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true);
@@ -86,7 +157,8 @@ public class GeneradorXmlSunat {
                 throw new IllegalArgumentException("Los totales XML generados no coinciden con los importes fiscales (base="+base+", igv="+impuesto+", total="+pagable+")");
             // Y las líneas tienen que sumar exactamente lo declarado en el encabezado.
             BigDecimal sumaLineas=BigDecimal.ZERO;
-            var lineas=document.getElementsByTagNameNS("*","InvoiceLine");
+            var lineas=document.getElementsByTagNameNS("*",elementoLinea);
+            if(lineas.getLength()==0) throw new IllegalStateException("El XML no tiene ninguna "+elementoLinea);
             for(int n=0;n<lineas.getLength();n++)
                 for(var hijo=lineas.item(n).getFirstChild();hijo!=null;hijo=hijo.getNextSibling())
                     if("LineExtensionAmount".equals(hijo.getLocalName())) sumaLineas=sumaLineas.add(new BigDecimal(hijo.getTextContent().trim()));
@@ -159,6 +231,13 @@ public class GeneradorXmlSunat {
                        BigDecimal valorVenta, BigDecimal igv, BigDecimal importe) { }
     public record Factura(String rucEmisor, String razonSocialEmisor, String serie, int correlativo, LocalDate fecha,
                           String tipoDocumentoCliente, String numeroDocumentoCliente, String nombreCliente, List<Item> items) { }
+    /// `tipoSunatModificado` es el catálogo 01 del documento que se corrige (`01` factura,
+    /// `03` boleta); `motivoCodigo` es el catálogo 09. Son dos catálogos distintos y la
+    /// plantilla de OpenUBL los confunde: ver `corregirMotivoDelCatalogo09`.
+    public record NotaCredito(String rucEmisor, String razonSocialEmisor, String serie, int correlativo, LocalDate fecha,
+                              String tipoDocumentoCliente, String numeroDocumentoCliente, String nombreCliente,
+                              String serieNumeroModificado, String tipoSunatModificado,
+                              String motivoCodigo, String motivoDescripcion, List<Item> items) { }
     public record Boleta(LocalDate fechaEmision, String serie, int correlativo, String tipoDocumentoCliente, String numeroDocumentoCliente,
                          String nombreCliente, BigDecimal valorVenta, BigDecimal igv, BigDecimal total) { }
     public record ResumenDiario(String rucEmisor, String razonSocialEmisor, LocalDate fecha, int correlativo, List<Boleta> boletas) { }

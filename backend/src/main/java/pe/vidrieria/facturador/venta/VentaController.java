@@ -33,6 +33,13 @@ public class VentaController {
     @GetMapping("/{id}") public Map<String,Object> obtener(@PathVariable UUID id) { return ventas.obtener(id); }
     @PostMapping("/{id}/convertir") @ResponseStatus(HttpStatus.CREATED)
     public Map<String,Object> convertir(@PathVariable UUID id,@RequestBody Conversion entrada) { return ventas.convertir(id,entrada.nuevoId(),entrada.tipo(),entrada.clienteId()); }
+    /// `{id}` es el comprobante **que se modifica**, no la nota. Contrato: `openapi.yaml`
+    /// `/ventas/{id}/nota-credito`.
+    @PostMapping("/{id}/nota-credito")
+    public ResponseEntity<Map<String,Object>> notaCredito(@PathVariable UUID id,@RequestBody NotaCreditoNueva nota) {
+        var resultado=ventas.crearNotaCredito(id,nota);boolean creado=Boolean.TRUE.equals(resultado.remove("_creado"));
+        return ResponseEntity.status(creado?HttpStatus.CREATED:HttpStatus.OK).body(resultado);
+    }
     @PostMapping("/{id}/anular") @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
     public Map<String,Object> anular(@PathVariable UUID id,@RequestBody Motivo entrada) { ventas.obtener(id); throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"La anulación requiere el flujo E6/SUNAT y no está habilitada en E4"); }
     public record Conversion(UUID nuevoId,String tipo,UUID clienteId) { }

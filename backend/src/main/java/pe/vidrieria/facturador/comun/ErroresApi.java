@@ -26,6 +26,12 @@ public class ErroresApi {
             "NO_ENCONTRADO", List.of());
     }
 
+    @ExceptionHandler(ReglaNegocioException.class)
+    ResponseEntity<Problema> reglaNegocio(ReglaNegocioException excepcion) {
+        return respuesta(HttpStatus.UNPROCESSABLE_ENTITY, "Regla de negocio", excepcion.getMessage(),
+            "REGLA_NEGOCIO", List.of());
+    }
+
     @ExceptionHandler(ConflictoException.class)
     ResponseEntity<Problema> conflicto(ConflictoException excepcion) {
         return respuesta(HttpStatus.CONFLICT, "Conflicto", excepcion.getMessage(),
